@@ -49,3 +49,6 @@ Thumbs.db
 
 # downloaded MT model weights (pinned revision; re-downloadable)
 data/external/mt/
+data/external/xlmr/
+artifacts/
+data/external/embed/

@@ -119,6 +119,131 @@ def cmd_translate(a) -> int:
     return 0
 
 
+def cmd_dl1(a) -> int:
+    from .models import dl1
+
+    if a.action == "download":
+        print(f"checkpoint in {dl1.download()}")
+    elif a.action == "info":
+        cfg = dl1.load_config()
+        d = dl1.model_dir(cfg)
+        _print({"config_sha256": dl1.config_sha256(), "model": cfg["model"]["id"], "revision": cfg["model"]["revision"],
+                "checkpoint_present": all((d / f).exists() for f in cfg["model"]["files"]),
+                "runs": sorted(x.name for x in (dl1.paths.ROOT / cfg["outputs"]["artifacts_dir"]).glob("*") if x.is_dir())})
+    else:
+        _print(dl1.run_training(limit=a.limit, epochs=a.epochs, smoke=a.smoke, log_mlflow=not a.no_mlflow))
+    return 0
+
+
+def cmd_rag(a) -> int:
+    from .rag import corpus, index
+
+    cfg = corpus.load_config()
+    if a.action == "download":
+        from huggingface_hub import snapshot_download
+
+        e = cfg["embedding"]
+        print(snapshot_download(e["id"], revision=e["revision"], allow_patterns=e["files"],
+                                local_dir=str(index.paths.ROOT / e["local_dir"])))
+    elif a.action == "build":
+        idx = index.RagIndex.build()
+        _print({k: v for k, v in idx.manifest.items() if not k.endswith("sha256")} | {"dir": str(index.out_dir(cfg))})
+    elif a.action == "info":
+        d = index.out_dir(cfg)
+        _print(json.loads((d / index.MANIFEST).read_text(encoding="utf-8")) if (d / index.MANIFEST).exists()
+               else {"index": "not built"})
+    else:
+        if not a.query:
+            raise SystemExit("rag search needs a query")
+        idx = index.RagIndex.load()
+        hits = idx.search(a.query, k=a.k, as_of=a.as_of, exclude_event_id=a.exclude,
+                          collections=a.collection or None)
+        for h in hits:
+            d = h.as_dict()
+            print(f"{d['score']:.4f}  d{d['dense_rank']} l{d['lexical_rank']}  {d['chunk_id']}  {d['regulator']}  "
+                  f"{d['action_date'] or '-'}  {d['source_kind']}\n        {d['text'][:220]}\n        {d['source_url']}")
+    return 0
+
+
+def cmd_card(a) -> int:
+    """One S3 scenario card for an event in the normalised table (its decision document is the trigger text)."""
+    import pandas as pd
+
+    from . import paths
+    from .llm import OllamaClient
+    from .rag import card as K
+    from .rag.index import RagIndex
+
+    ev = pd.read_parquet(paths.EVENTS_PARQUET)
+    row = ev[ev["event_id"] == a.event_id]
+    if row.empty:
+        raise SystemExit(f"no event {a.event_id!r} in {paths.EVENTS_PARQUET}")
+    row = row.iloc[0]
+    text = str(row.get("description") or "")
+    from .data.documents import OUT as DOCS
+
+    if paths.Path(DOCS).exists():
+        docs = pd.read_parquet(DOCS, columns=["source_url", "text"])
+        d = docs[docs["source_url"] == row["source_url"]]
+        if not d.empty and len(str(d.iloc[0]["text"])) >= 500:
+            text = str(d.iloc[0]["text"])
+    if a.as_of:
+        as_of = a.as_of
+    else:
+        hi = pd.Timestamp(row["action_date"]) + (pd.offsets.MonthEnd(0) if row.get("date_precision") == "month"
+                                                 else pd.Timedelta(0))
+        as_of = str((hi + pd.Timedelta(days=1)).date())   # the day after the action is public
+    dl1 = None
+    if a.dl1:
+        from .models import dl1 as D
+
+        dcfg = D.load_config()
+        factory, tok = D.pretrained(dcfg)
+        m = D.DL1.load(paths.Path(a.dl1), factory, tok, dcfg)
+        classes = list(m.classes or dcfg["loss"]["classes"])
+
+        def dl1(t: str):
+            p = dict(zip(classes, (round(float(x), 4) for x in m.predict_proba([""], [t])[0])))
+            return max(p, key=p.get), p
+    from .observability.audit import AuditLog
+
+    gen = K.ScenarioCardGenerator(OllamaClient.for_role(), RagIndex.load(), dl1_predict=dl1, dl1_ref=a.dl1,
+                                  audit=AuditLog())
+    card, call = gen.assess(a.event_id, text, as_of=as_of, source_url=str(row["source_url"]))
+    out = K.save_card(card, call)
+    print(f"wrote {out} (+ .json)  evidence_share={card.evidence_share}  items={card.n_items}  "
+          f"unsupported={len(card.unsupported)}  problems={card.problems}  latency={call.latency_s:.0f}s")
+    return 0
+
+
+def cmd_audit(a) -> int:
+    """S5 audit log: verify the hash chain, anchor the head, list a subject's trail, or walk a record's lineage."""
+    from .observability.audit import AuditLog
+
+    log = AuditLog(a.log)
+    if a.action == "verify":
+        v = log.verify()
+        _print(v.as_dict())
+        return 0 if v.ok else 1
+    if a.action == "anchor":
+        _print(log.anchor(note=a.arg or "") or {"anchor": "log is empty"})
+    elif a.action == "trace":
+        if not a.arg:
+            raise SystemExit("audit trace needs a subject (event id)")
+        for r in log.trace(a.arg):
+            print(f"{r['seq']:>6}  {r['ts'][:19]}  {r['layer']}  {r['kind']:<14} {r['actor']:<24} {r['hash'][:12]}  "
+                  f"refs={[x[:12] for x in r['refs']]}")
+    else:
+        if not a.arg:
+            raise SystemExit("audit lineage needs a record hash")
+        full = [r["hash"] for r in log.records() if r["hash"].startswith(a.arg)]
+        if len(full) != 1:
+            raise SystemExit(f"{len(full)} records match {a.arg!r}")
+        for r in log.lineage(full[0]):
+            print(f"{r['seq']:>6}  {r['layer']}  {r['kind']:<14} {r['actor']:<24} {r['hash'][:12]}")
+    return 0
+
+
 def cmd_amounts(a) -> int:
     from .data import us_amounts as u
 
@@ -235,6 +360,31 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("what", choices=["pcold"])
     s.add_argument("--limit", type=int, default=None, help="translate at most N new items (resumable)")
     s.set_defaults(fn=cmd_translate)
+    s = sub.add_parser("dl1", help="DL-1 XLM-R event classifier (config/dl1.yaml): download | info | train")
+    s.add_argument("action", choices=["download", "info", "train"])
+    s.add_argument("--limit", type=int, default=None, help="train on a seeded slice of N items (a smoke run)")
+    s.add_argument("--epochs", type=int, default=None, help="override the configured epochs (smoke runs only)")
+    s.add_argument("--smoke", action="store_true", help="tag the run as a smoke run")
+    s.add_argument("--no-mlflow", action="store_true", help="do not log to MLflow")
+    s.set_defaults(fn=cmd_dl1)
+    s = sub.add_parser("rag", help="S3 retrieval (config/rag.yaml): download | build | info | search")
+    s.add_argument("action", choices=["download", "build", "info", "search"])
+    s.add_argument("query", nargs="?", help="search text")
+    s.add_argument("--k", type=int, default=None)
+    s.add_argument("--as-of", default=None, help="card date: only precedents dated before it (prereg guard)")
+    s.add_argument("--exclude", default=None, help="event id being assessed (it and its document are excluded)")
+    s.add_argument("--collection", action="append", choices=["uae_precedents", "us_precedents", "regulation"])
+    s.set_defaults(fn=cmd_rag)
+    s = sub.add_parser("audit", help="S5 hash-chained audit log: verify | anchor | trace SUBJECT | lineage HASH")
+    s.add_argument("action", choices=["verify", "anchor", "trace", "lineage"])
+    s.add_argument("arg", nargs="?", help="subject (trace), hash prefix (lineage) or note (anchor)")
+    s.add_argument("--log", default=None, help="log name (default from config/observability.yaml)")
+    s.set_defaults(fn=cmd_audit)
+    s = sub.add_parser("card", help="S3 evidence-gated scenario card for one event (config/card.yaml)")
+    s.add_argument("event_id")
+    s.add_argument("--as-of", default=None, help="card date (default: the day after the action date)")
+    s.add_argument("--dl1", default=None, help="DL-1 artifact dir: its prediction supplies the event type")
+    s.set_defaults(fn=cmd_card)
     s = sub.add_parser("amounts", help="US penalty amounts from SEC / FinCEN / CFPB documents: fetch | extract")
     s.add_argument("action", choices=["fetch", "extract"])
     s.add_argument("regulators", nargs="*", choices=["fincen", "cfpb", "sec"], default=["fincen", "cfpb", "sec"])

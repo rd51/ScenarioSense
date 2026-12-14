@@ -1,0 +1,82 @@
+# DL-1 - Basel L1 event classifier on XLM-R (prereg H1). Written 14 Dec 2026 BEFORE any DL-1 training run.
+# Every training run logs this file's SHA-256 (MLflow tag dl1_config_sha256). Change it only by editing this file and
+# saying why in `changes:`; never after looking at a test-set result.
+version: "1.2"
+seed: 42
+
+model:
+  id: FacebookAI/xlm-roberta-base            # prereg H1: "XLM-R base"
+  revision: e73636d4f797dec63c3081bb6ed5c7b0bb3f2089
+  license: MIT
+  local_dir: data/external/xlmr/xlm-roberta-base@e73636d4
+  files: [config.json, model.safetensors, sentencepiece.bpe.model, tokenizer.json, tokenizer_config.json]
+
+head: "p = softmax(W . h_<s> + b): one linear layer on the final hidden state of the <s> token, dropout 0.1 before it"
+
+loss:
+  form: "L = -sum_c w_c y_c log p_c"         # prereg H1
+  class_weight: "w_c = N / (K * N_c), capped at 10; N, N_c counted on the rows the model is fitted on"
+  cap: 10
+  classes: [IF, EF, EPWS, CPBP, DPA, BDSF, EDPM]   # all 7 Basel L1 event types; fixed order = output order
+
+input:
+  pair: "title, text as a sentence pair (tokenizer pair encoding); only the text is truncated"
+  max_length: 256                            # P-COLD: title ~21 chars, text median 189 chars (max 1,077)
+  long_text: "at prediction time a text longer than max_length is read in windows (stride 64, at most 8);
+    class probabilities are the mean over windows. Training uses the first window only."
+  window_stride: 64
+  max_windows: 8
+
+training:
+  optimizer: AdamW
+  lr: 2.0e-5
+  weight_decay: 0.01
+  batch_size: 16                             # optimiser batch
+  micro_batch_size: 2                        # gradient accumulation (v1.2): 8 micro-batches of 2 per step
+  epochs: 6
+  warmup_fraction: 0.1                       # linear warm-up, then linear decay to 0
+  grad_clip_norm: 1.0
+  freeze_embeddings: true
+  freeze_reason: >-
+    Build machine: CPU only (the GPU is a 2 GB GeForce MX550 - too small for XLM-R base with AdamW state).
+    The word-embedding matrix is 192M of XLM-R base's 278M parameters; freezing it makes CPU fine-tuning feasible
+    and keeps the pretrained multilingual token space - the thing that carries Chinese -> English transfer - fixed.
+    A stated choice for the hardware, not tuned on any data.
+  threads: null                              # null = torch default
+
+selection:
+  rule: >-
+    epoch with the highest macro-F1 on the P-COLD validation split (85/15, seeded, prereg H1), over the classes
+    present in that split; ties -> the earlier epoch. Then refit on train + validation for the chosen number of
+    epochs, as the lexical baselines refit on train + validation with their chosen C / alpha.
+  refit_on_train_plus_val: true
+  caution: "the validation split has 1-4 items in BDSF, CPBP, DPA and EPWS, so validation macro-F1 is noisy"
+
+data:
+  training_sources:
+    - "P-COLD gold (1,299 items, Chinese; read natively - XLM-R needs no translation)"
+    - "US gold dev subset - NOT AVAILABLE until it is annotated; prereg also names it as the H1 fallback test set
+      (held-out years), so the team must fix its year split before it is used for training"
+  guards:
+    - "training rows must carry a gold label source (pcold_gold..., gold_two_annotator_v1); weak_keyword_v1 is refused"
+    - "UAE rows (CBUAE, DFSA, VARA, FSRA) are refused: they are the H1 test set"
+
+outputs:
+  artifacts_dir: artifacts/dl1               # git-ignored; one folder per run: weights.safetensors + meta.json
+  mlflow_experiment: scenariosense-dl1
+  mlflow_stage_tag: training                 # never 'evaluation': the prereg guard counts evaluation runs
+
+changes:
+  - version: "1.1"
+    date: 2026-12-14
+    before_any_completed_run: true
+    what: "micro_batch_size 4 (gradient accumulation); prediction batch 8 windows"
+    why: >-
+      The first smoke run ran out of memory on the 16 GB build machine (batch 16 x 256 tokens needs ~6 GB of
+      activations). Accumulating 4 micro-batches gives the same optimiser step: each micro-batch adds
+      sum_i w_{y_i} nll_i / sum_{i in batch} w_{y_i}, which is exactly the class-weighted mean over the 16-item batch.
+  - version: "1.2"
+    date: 2026-12-14
+    before_any_completed_run: true            # only smoke runs exist; no full run yet
+    what: "micro_batch_size 4 -> 2"
+    why: "4.1 GB RAM free with the translation and SEC fetch running beside it; the optimiser step is unchanged (tests/test_dl1.py::test_gradient_accumulation_gives_the_same_step_as_one_batch)"

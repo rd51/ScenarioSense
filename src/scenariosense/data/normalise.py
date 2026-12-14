@@ -846,7 +846,9 @@ def _join_us_amounts(ev: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         if key not in doc.index:
             continue
         d = doc.loc[key]
-        qf = [x for x in str(ev.at[i, "quality_flags"] or "").split(";") if x and not x.startswith(_US_STALE)]
+        dflags = "" if pd.isna(d["flags"]) else str(d["flags"])
+        old_qf = ev.at[i, "quality_flags"]
+        qf = [x for x in ("" if pd.isna(old_qf) else str(old_qf)).split(";") if x and not x.startswith(_US_STALE)]
         if pd.notna(d.amount_usd):
             if pd.notna(ev.at[i, "amount"]):
                 same = abs(float(ev.at[i, "amount"]) - float(d.amount_usd)) <= 0.005 * float(d.amount_usd)
@@ -861,11 +863,13 @@ def _join_us_amounts(ev: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
                 ev.at[i, "currency"] = "USD"
                 ev.at[i, "amount_source"] = "document"
                 ev.at[i, "amount_kind"] = "penalty"
-                qf.append("amount_from_document" + (f"({d.flags})" if d.flags else ""))
+                qf.append("amount_from_document" + (f"({dflags})" if dflags else ""))
                 added += 1
-        elif "multiple_penalty_amounts" in str(d.flags):
+        elif "multiple_penalty_amounts" in dflags:
             qf.append(f"document_multiple_penalty_amounts({d.all_penalties})")
             multi += 1
+        elif "source_scale_conflict" in dflags:
+            qf.append(next(f for f in dflags.split(";") if f.startswith("source_scale_conflict")))
         else:
             qf.append("no_penalty_amount_in_document")
         ev.at[i, "quality_flags"] = _flags(*qf)
@@ -885,7 +889,7 @@ def _apply_resolutions(ev: pd.DataFrame) -> tuple[pd.DataFrame, int]:
     for r in yaml.safe_load(f.read_text(encoding="utf-8")).get("resolutions", []):
         hit = ev["source_url"] == r["source_url"]
         for i in ev.index[hit]:
-            flags = [x for x in str(ev.at[i, "quality_flags"] or "").split(";") if x]
+            flags = [x for x in ("" if pd.isna(ev.at[i, "quality_flags"]) else str(ev.at[i, "quality_flags"])).split(";") if x]
             new = [r["flag"] if x.endswith(r["conflict"]) else x for x in flags]
             if new != flags:
                 ev.at[i, "quality_flags"] = _flags(*new)
@@ -954,13 +958,13 @@ def _join_documents(ev: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
                 continue
             dr = url_doc.loc[r.source_url]
             dr_url = r.source_url
-        qf = [x for x in str(r.quality_flags or "").split(";") if x and not x.startswith(
+        qf = [x for x in ("" if pd.isna(r.quality_flags) else str(r.quality_flags)).split(";") if x and not x.startswith(
             ("amount_not_in_title(press_release_pdf_not_parsed)", "conduct_not_in_listing(decision_notice_pdf_not_parsed)",
              "amount_in_document_not_extracted"))]
         if dr.n_chars >= dmod.MIN_TEXT_CHARS and "garbled_text_layer" not in dr.review_flags:
             qf.append(f"document_text_available({dr.text_method})")
             n_text += 1
-        flags = [f for f in str(dr.review_flags or "").split(";") if f]
+        flags = [f for f in ("" if pd.isna(dr.review_flags) else str(dr.review_flags)).split(";") if f]
         if pd.notna(dr.amount):
             blocked = [f for f in flags if f.startswith(_BLOCKING)] or (
                 ["same_action_other_document"] if dr.name in dfsa_dup_loser else [])

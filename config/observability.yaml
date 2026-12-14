@@ -1,0 +1,20 @@
+# S5 observability: the audit/trace log that runs beside every layer (CLAUDE.md §3). Written 14 Dec 2026.
+version: "1.0"
+audit:
+  dir: artifacts/audit                  # git-ignored like other run artefacts; one hash-chained JSONL per log name
+  default_log: main
+  hash: sha256                          # over the canonical JSON of the record without its own hash
+  genesis_prev: "0000000000000000000000000000000000000000000000000000000000000000"
+  lock_timeout_s: 30                    # writers serialise through <log>.lock; a lock older than stale_lock_s is broken
+  stale_lock_s: 120
+  anchor_every: 100                     # write the head (n, hash) to <log>.anchors.jsonl every N records, so
+                                        # truncation from the end is detectable too
+  guarantee: >-
+    tamper-EVIDENT, not tamper-proof: anyone with write access can rewrite a local file, but any edit, deletion,
+    reordering or (once anchored) truncation fails `audit verify`. Anchor heads to MLflow for an off-file copy.
+redaction:
+  key_pattern: "(?i)(api[_-]?key|(access|auth|refresh|bearer|id)[_-]?token|^token$|secret|password|passwd|authori[sz]ation|cookie)"   # not max_tokens etc.
+  settings_fields: [FRED_API_KEY, EIA_API_KEY, SEC_CONTACT_EMAIL, SEC_CONTACT_NAME, OPENAI_API_KEY,
+                    ANTHROPIC_API_KEY, GOOGLE_API_KEY, NVIDIA_API_KEY]
+  rule: "values of these settings are replaced by [REDACTED:<FIELD>] wherever they appear in a payload; they are never written, printed or hashed alone"
+layers: [S1, S2, S3, S4, S5, S6]

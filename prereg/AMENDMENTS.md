@@ -28,3 +28,9 @@
 - Reason: v1.5: (1) name the pinned MT model for H1 translate-train: Helsinki-NLP/opus-mt-zh-en revision cf109095 (CC-BY-4.0), before any translation run; (2) H2 UAE line: 95 UAE amounts after the document pass (was 13), still descriptive only; (3) gold labels: failure-path code list v1 and annotation guidelines named, set-field kappa defined; (4) US dev subset allocation fixed at 60 per regulator, seed 42. Status stays pending_team_signoff; no metric, threshold or comparator changed.
 - Previous: v1.4 `2da973ea5947` -> `30235bd7d800`
 - No evaluation runs existed at amendment time.
+
+## v1.6 - 2026-12-14T16:23:09+00:00
+
+- Reason: v1.6: (1) H2 UAE line: 176 UAE amounts after ADGM FSRA enforcement notices were collected (87 actions, 81 amounts read from the FSRA's own notices, every amount hand-checked); 49 FSRA amounts are CRS/FATCA tax-reporting penalties, reported as a separate stratum; still descriptive only and test-only (L3). (2) The UAE gold queue grows from 245 to 332 actions (FSRA added); the labelling procedure is unchanged. Status stays pending_team_signoff; no metric, threshold or comparator changed.
+- Previous: v1.5 `30235bd7d800` -> `2ec765732e73`
+- No evaluation runs existed at amendment time.

@@ -110,5 +110,5 @@ def test_only_uae_can_reach_tier_a(events):
 def test_uae_counts_from_data(events, uae):
     ev = uae.evaluate(events, None)
     assert ev.can_validate is None and ev.tier is None  # undetermined until the cutoff is set
-    assert ev.monetary_amounts == uae.evidence.documented_monetary_amounts == 95   # 13 title + 82 document
+    assert ev.monetary_amounts == uae.evidence.documented_monetary_amounts == 176  # 13 title + 163 document (incl. FSRA)
     assert ev.enforcement_actions >= MIN_HELD_OUT_EVENTS

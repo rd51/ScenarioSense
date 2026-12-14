@@ -1,0 +1,25 @@
+# S3 scenario card (evidence-grounded, single pass - the S4 agent debate builds on it). Written 14 Dec 2026 before
+# any card was generated; each card records this file's SHA-256 and the prompt's SHA-256.
+version: "1.0"
+prompt: scenario_card/v1
+model_role: LOCAL_LLM_MODEL                  # the sensor model (config/llm_models.yaml registry gate applies)
+jurisdiction: UAE
+options: {temperature: 0.0, seed: 42, num_ctx: 8192}
+
+trigger_max_chars: 4000
+retrieval:
+  query_chars: 1500                          # the first part of the trigger text is the retrieval query
+  uae_precedents_k: 6
+  us_precedents_k: 4
+  regulation: all                            # all confirmed C 1/2026 article chunks - the same index the single-LLM comparator gets
+  source_max_chars: 1200                     # per source in the prompt
+
+numbers:
+  rule: "CLAUDE.md §2.5 - every number on a card comes from a fitted model, never from the LLM"
+  severity_band: "DL-2 (neural conditional GPD) - not built yet: the card shows no band and says so"
+  frequency: "DL-3 (Transformer Hawkes) - not built yet: the card shows no frequency and says so"
+  risk_rating: "derived from the fitted band/frequency - not available until DL-2/DL-3 exist"
+  event_type: "DL-1 prediction when a DL-1 run is supplied; otherwise the LLM's evidence-cited proposal, flagged as such"
+
+gate: "config/rag.yaml evidence_gate; items that fail are kept on the card as `unsupported`, with reasons"
+not_yet: "dissent log and terminal commutator delta come from the S4 agent debate (not built yet)"

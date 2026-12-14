@@ -77,14 +77,23 @@ data run. Individual steps:
 | `collect sec [--refresh]` | SEC litigation releases. Only runs when named (sends `SEC_CONTACT_NAME` + `SEC_CONTACT_EMAIL` in the User-Agent). At most 8 requests/s; pages cached in `data/raw/sec/`; `--refresh` re-fetches |
 | `collect macro` | FRED, EIA, Caldara–Iacoviello GPR, NY Fed recession probability, IMF WEO (series fixed in `config/covariates.yaml`; needs `FRED_API_KEY`, `EIA_API_KEY`) → `data/raw/macro_*.csv` |
 | `collect gdelt [--refresh]` | GDELT DOC 2.0 news for the queries in `config/gdelt_queries.yaml` (last 3 months only; ≥ 6 s between requests, long backoff on HTTP 429); responses cached in `data/raw/news/gdelt/` |
+| `collect adgm` | ADGM FSRA enforcement notices (87 on 14 Dec 2026), via the register page's own pagination → `data/raw/adgm_fsra_regulatory_actions.csv`; refuses if the row count differs from the register's total |
+| `collect gdelt_bulk --start YYYY-MM-DD --end YYYY-MM-DD` | GDELT 1.0 daily Events bulk files (no key, no rate limit) → GCC country-day aggregates by DATEADDED in `data/raw/news_gdelt_events_daily.csv`; resumable, checkpoints every 30 days |
+| `amounts fetch [fincen cfpb sec]` / `amounts extract` | US civil-penalty amounts from the regulators' own documents (rules and post-hoc changes in `config/us_amounts.yaml`) → `data/processed/us_amounts.parquet` + `reports/us_amounts_handcheck.md`. `sec` uses the SEC fair-access User-Agent with your contact details, so run it yourself |
+| `translate pcold [--limit N]` | P-COLD Chinese → English with the pinned MT model (Helsinki-NLP/opus-mt-zh-en @ cf109095, CPU, beam 4); resumable cache; writes `data/processed/pcold_translated.parquet` + `reports/mt_spotcheck.md` when complete |
+| `annotate export\|import\|check\|agreement\|finalise --annotator a1\|a2 --set uae\|us_dev` / `annotate build-us-dev` | gold-labelling kit (see `data/annotation/GUIDELINES.md`) |
 | `build-events` | `data/raw/*` → `data/processed/events.parquet` (+ `.csv`, `build_manifest.json`) |
 | `build-covariates` | `data/raw/macro_*.csv` → as-of panels `data/processed/covariates_{daily,monthly}.parquet` + `covariates_meta.json` (no value before it could have been known) |
-| `documents index \| pilot \| run` | UAE decision documents (DFSA notices, CBUAE press releases) -> text + imposed amounts with evidence, `data/processed/uae_documents.parquet` (see `reports/document_pass_2026-12-14.md`) |
+| `documents index \| pilot \| run` | UAE decision documents (DFSA notices, CBUAE press releases, ADGM FSRA notices) -> text + imposed amounts with evidence, `data/processed/uae_documents.parquet` (see `reports/document_pass_2026-12-14.md`) |
 | `load-pcold` | P-COLD `train.xlsx` → `data/processed/pcold_train.parquet` |
 | `data-card` | regenerate `data/data_card.md` from the data |
 | `gcc [--cutoff YYYY-MM-DD]` | evaluate the jurisdiction profiles → readiness matrix |
 | `prereg lock \| verify \| render \| amend --note "…"` | pre-registration (see below) |
 | `check-models` | LLM training-cutoff registry (`config/llm_models.yaml`) and the startup gate for `LOCAL_LLM_MODEL` / `DEVILS_ADVOCATE_MODEL` |
+| `dl1 download \| info \| train [--limit N --epochs E --smoke --no-mlflow]` | DL-1 XLM-R classifier (see below) |
+| `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
+| `audit verify \| anchor \| trace SUBJECT \| lineage HASH [--log NAME]` | S5 hash-chained audit log (see below) |
+| `card EVENT_ID [--as-of D --dl1 RUN_DIR]` | S3 evidence-gated scenario card for one event |
 | `phase1 [--collect]` | the full pipeline; `--collect` also runs fed/occ/fdic/cfpb first |
 
 Tests: `.\.venv\Scripts\python.exe -m pytest`
@@ -126,9 +135,12 @@ mlruns/                 MLflow SQLite store (mlflow.db) + artifacts       (git-i
 - Basel labels on enforcement rows are **weak keyword labels** (`weak_keyword_v1`). They are for coverage
   statistics only. They are never DL-1 training targets on UAE rows and never test labels. UAE gold labels come
   from the two-annotator queue in `data/annotation/`.
-- UAE rows (CBUAE, DFSA, VARA) are tagged `uae_retrieval_and_test`. They ground retrieval and form the test set,
+- UAE rows (CBUAE, DFSA, VARA, ADGM FSRA) are tagged `uae_retrieval_and_test`. They ground retrieval and form the test set,
   and never train a severity tail (CLAUDE.md §7, L3).
 - Penalties are a loss **proxy** for conduct/AML events, not operational losses.
+- Amounts read from documents carry the sentence they came from. FSRA amounts were read with post-hoc FSRA-only rules
+  and every one was hand-checked. 49 of them are CRS/FATCA tax-reporting penalties (flag `tax_reporting_penalty`),
+  which are a separate stratum. A document that names several distinct penalties gets a flag, not an amount.
 
 ## Reproducibility
 
@@ -195,6 +207,150 @@ LLM calls go through `scenariosense.llm`:
 - the gradient-boosted GPD (gbex), an H2 comparator, before any DL-2 run;
 - the expert checklist (written by the team) and "LLM + raw retrieval, no evidence gate", which needs the RAG layer;
 - the Kind-2 logistic baseline.
+
+## DL-1 event classifier (`src/scenariosense/models/dl1.py`)
+
+XLM-R base (pinned: `FacebookAI/xlm-roberta-base` @ `e73636d4`, MIT) with one linear layer on the `<s>` state,
+trained with the pre-registered class-weighted cross-entropy (w_c = N / (K·N_c), capped at 10). Every setting is in
+`config/dl1.yaml`, written before any training run; each run records that file's SHA-256.
+
+- **Reads Chinese natively.** P-COLD trains DL-1 untranslated. Only the lexical baselines need the MT translation.
+- **Training guards.** Rows with weak keyword labels and UAE rows (the H1 test set) are refused.
+- **US dev gold is not used yet.** It hasn't been annotated, and the pre-registration also names it as the H1
+  fallback test set (held-out years). Its year split is a team decision that must come first.
+- **Selection.** The best epoch is chosen by validation macro-F1 on P-COLD's seeded 85/15 split. The model is then
+  refit on train + validation, as the lexical baselines are. The validation split has 1–4 items in four classes, so
+  this number is noisy, and it is not an H1 result.
+- **Long texts.** At prediction time, texts are read in overlapping windows and the class probabilities are averaged.
+- **CPU only.** The build machine's GPU (2 GB MX550) can't hold XLM-R base plus the optimiser state. The word
+  embeddings (192M of 278M parameters) are frozen; they are not tuned and are not saved.
+  Each 16-item step is accumulated from micro-batches of 4. The loss is weighted so the step equals one 16-item
+  batch (a test checks this), while activation memory drops about 4×.
+- **Cost.** About 1.4 s per item per epoch on this machine: roughly 3 h for selection (6 epochs on 1,104 items),
+  plus up to 3 h for the refit.
+- **Outputs.** Each run writes `artifacts/dl1/<run>/` (git-ignored): `weights.safetensors` (trained parameters
+  only, hash-checked on load) and `meta.json` (config hash, model revision, data hashes, class weights, epoch
+  history). The MLflow experiment `scenariosense-dl1` is tagged `ss.stage=training`.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense dl1 download
+.\.venv\Scripts\python.exe -m scenariosense dl1 train --limit 64 --epochs 1 --smoke
+.\.venv\Scripts\python.exe -m scenariosense dl1 train
+```
+
+The first command fetches the pinned checkpoint, the second is a smoke run (tagged, never a result), and the third
+is the full run. `--epochs` is refused on full runs.
+
+## S3 retrieval and the evidence gate (`src/scenariosense/rag/`)
+
+Settings are in `config/rag.yaml`, written before the first index build; each index records that file's hash.
+
+- **Corpus**, about 32,000 chunks. Each chunk carries its event id, its date and the date's precision, its source
+  URL, the document hash and character offsets.
+  - *UAE precedents:* 332 actions. The text is the regulator's own decision document when it has at least 500
+    characters, otherwise the event description.
+  - *US precedents:* one chunk per enforcement event description.
+  - *CBUAE C 1/2026:* the Rulebook answers HTTP 403 to automated clients, so it is not fetched. The regulation enters
+    as the verified article index from `uae.yaml`, labelled `regulation_index`. Save the Rulebook page into
+    `data/raw/documents/CBUAE_RULEBOOK/` and the builder uses the full text instead.
+- **Retrieval** is hybrid. Dense search uses pinned MiniLM embeddings (`all-MiniLM-L6-v2` @ `1110a243`, Apache-2.0)
+  and is exact over every admissible chunk. A TF-IDF lexical channel catches article numbers and names. The two are
+  fused by reciprocal rank, with at most 2 chunks per event. There is no FAISS or Chroma: at this size exact NumPy
+  search takes milliseconds, and the time guard stays an exact mask.
+- **Time guard** (pre-registered): for event *e* at card date *as_of*, a precedent is usable only if the last day
+  its date can denote is before *as_of*. A month-precision date counts as the month's last day, and an undated
+  precedent is never usable. *e* itself and every chunk from *e*'s source document are removed. Regulation chunks
+  are always usable: C 1/2026 mapping asks which current article would govern. The guard runs before scoring.
+- **Evidence gate** (`gate.py`). A claim passes only if all of these hold:
+  - it cites an admissible chunk, or references a fitted-model output;
+  - its quote appears verbatim in the cited chunk;
+  - every number in it appears in that quote or matches the referenced model output;
+  - any C 1/2026 article it names is confirmed in the article index.
+
+  Failed claims are kept with their reasons, and `evidence_share` feeds the convergence check. The gate does not
+  judge support: it reports a word-overlap score, and annotators verify support (H5 traceability).
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense rag build
+.\.venv\Scripts\python.exe -m scenariosense rag search "failure to monitor wire transfers" --as-of 2024-01-01 --collection uae_precedents
+```
+
+### The S3 scenario card (`rag/card.py`, `config/card.yaml`, `prompts/scenario_card/v1.md`)
+
+Each card is built in three steps: **retrieve → generate → gate**.
+
+1. **Retrieve.** Up to 6 UAE and 4 US precedents that pass the time guard, plus every confirmed C 1/2026 article.
+2. **Generate.** One call to the sensor LLM. It returns:
+   - the event type;
+   - failure paths, using the controlled FP codes from `config/annotation/failure_paths_v1.yaml`;
+   - control gaps;
+   - article mappings;
+   - assumptions.
+
+   Every item carries a verbatim quote from each source it cites. The trigger text is itself a citable source,
+   `TRIGGER`.
+3. **Gate.** Each item goes through the evidence gate. Items that fail stay on the card under *Unsupported*, with
+   the reasons. `evidence_share` is the fraction of items that passed.
+
+The card states its limits:
+
+- **No band, frequency or rating.** The LLM is never asked for amounts, frequencies or ratings (CLAUDE.md §2.5).
+  Those come from DL-2/DL-3. Until those models exist, the card shows none and says why.
+- **Event type.** It comes from DL-1 when a trained run is passed with `--dl1`. Otherwise it is the LLM's cited
+  proposal, labelled as such.
+- **Training cutoff.** Every card records whether its date falls after the LLM's documented training cutoff. A
+  pre-cutoff card demonstrates the process; it is not evidence of skill.
+- **Debate.** The dissent log and the commutator δ are marked *not run* until the S4 debate exists.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense card DFSA-<id>
+```
+
+The command writes `artifacts/cards/<event>-<time>.md` and a `.json` with the full call record and provenance:
+config and prompt hashes, model digest, RAG manifest and the source ids offered.
+
+## S4 convergence maths and the interface contract
+
+The 7-agent layer (`agents/`, `orchestration/`) belongs to Aishwarya (CLAUDE.md §13). This branch adds only:
+
+- **`eval/convergence.py`** — the pre-registered maths the debate and the H6 evaluation share:
+  - the commutator δ = d(a(P→Q), a(Q→P));
+  - the evidence-share × δ quadrant;
+  - the next step per round;
+  - the H6b agreement-only comparator and the fragility label.
+
+  Thresholds are read from `prereg/preregistration.yaml`. Two rules are marked `preregistered=False` until an
+  amendment fixes them: combining δ across sensor pairs (proposed: max) and the action at the round cap.
+- **`contracts/S4_interface.md`** — a *proposal* for agreement. It covers what S4 can import (retrieval, the
+  evidence gate, the S3 card, LLM clients), the `DebateState` and `SensorOutput` shapes, the DL-1/2/3 output
+  schema, and the open decisions to settle before any H6 run.
+
+## S5 observability: the audit and trace log (`observability/audit.py`, `config/observability.yaml`)
+
+Every layer appends to a **hash-chained JSONL log** in `artifacts/audit/<name>.jsonl`.
+
+- **Record format.** Each record holds `seq, ts, layer, kind, actor, subject, run_id, payload, refs, prev, hash`.
+  The `hash` is the SHA-256 of the record's canonical JSON; `prev` is the previous record's hash.
+- **Links.** `refs` point to earlier records. For example, a scenario card refers to its retrieval, LLM-call and
+  evidence-gate records, so `lineage` walks any card back to the exact sources, prompt hash, model digest and gate
+  verdicts.
+- **Guarantee: tamper-evident, not tamper-proof.**
+  - An edited, deleted, inserted or reordered record fails `audit verify`, which names the first bad record.
+  - Anchors catch truncation from the end. The head is written to a side file every 100 records, and on demand to
+    MLflow.
+  - A local file can always be rewritten wholesale; the off-file anchor exists for that case.
+- **No secrets.** Credential-like keys (`api_key`, `Authorization`, …) are redacted. The *values* of the secret
+  settings (API keys, the SEC contact name and email) are replaced wherever they appear, before anything is hashed
+  or written.
+- **Already wired in.** `card` writes four linked records per card. S4 agents append the same way (see
+  `contracts/S4_interface.md`).
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense audit verify
+.\.venv\Scripts\python.exe -m scenariosense audit trace DFSA-<id>
+.\.venv\Scripts\python.exe -m scenariosense audit lineage <hash-prefix>
+.\.venv\Scripts\python.exe -m scenariosense audit anchor "before H5 run"
+```
 
 ## Open blockers (CLAUDE.md §11)
 
