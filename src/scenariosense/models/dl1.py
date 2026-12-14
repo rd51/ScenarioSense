@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -30,7 +31,7 @@ from torch import nn
 from .. import paths
 from ..data.schema import UAE_REGULATORS
 from ..eval.metrics import accuracy, expected_calibration_error, macro_f1, per_class_f1
-from ..repro import seed_everything, sha256_file, sha256_text
+from ..repro import seed_everything, sha256_file, sha256_text, sha256_text_file
 
 CONFIG = paths.CONFIG_DIR / "dl1.yaml"
 GOLD_SOURCES = ("pcold_gold", "gold_two_annotator")
@@ -45,7 +46,7 @@ def load_config() -> dict:
 
 
 def config_sha256() -> str:
-    return sha256_file(CONFIG)
+    return sha256_text_file(CONFIG)
 
 
 def model_dir(cfg: dict | None = None) -> Path:
@@ -173,8 +174,11 @@ class DL1:
         return net
 
     def fit(self, train: pd.DataFrame, epochs: int, val: pd.DataFrame | None = None,
-            progress: Callable[[str], None] | None = None) -> list[dict]:
-        """Fit a fresh network for `epochs` epochs; with `val`, record validation metrics after every epoch."""
+            progress: Callable[[str], None] | None = None, checkpoint: Path | None = None,
+            fingerprint: dict | None = None) -> list[dict]:
+        """Fit a fresh network for `epochs` epochs; with `val`, record validation metrics after every epoch.
+        With `checkpoint`, the full training state is saved after every epoch, and a matching checkpoint (same
+        `fingerprint`) is resumed from its last completed epoch - the result equals an uninterrupted fit."""
         t = self.cfg["training"]
         seed = seed_everything(self.cfg["seed"])
         torch.use_deterministic_algorithms(True, warn_only=True)
@@ -199,7 +203,25 @@ class DL1:
         gen = torch.Generator().manual_seed(seed)
         pad = self.tokenizer.pad_token_id
         self.history = []
-        for ep in range(1, epochs + 1):
+        start = 1
+        fp = json.dumps({**(fingerprint or {}), "epochs": epochs, "n_train": len(train)}, sort_keys=True)
+        if checkpoint is not None and Path(checkpoint).exists():
+            ck = torch.load(checkpoint, weights_only=True)
+            if ck["fingerprint"] != fp:
+                raise ValueError(f"{checkpoint} belongs to a different run (config, data, phase or epochs differ); "
+                                 "delete it to start this run fresh")
+            missing, unexpected = self.net.load_state_dict(ck["trainable"], strict=False)
+            if unexpected or [k for k in missing if self._trainable(k)]:
+                raise ValueError(f"{checkpoint} does not fit the network")
+            opt.load_state_dict(ck["opt"])
+            sched.load_state_dict(ck["sched"])
+            gen.set_state(ck["gen"])
+            torch.set_rng_state(ck["torch_rng"])
+            self.history = json.loads(ck["history"])
+            start = int(ck["epoch"]) + 1
+            if progress:
+                progress(json.dumps({"resumed_after_epoch": start - 1, "checkpoint": str(checkpoint)}))
+        for ep in range(start, epochs + 1):
             self.net.train()
             order = torch.randperm(len(seqs), generator=gen).tolist()
             total, t0 = 0.0, time.time()
@@ -222,10 +244,25 @@ class DL1:
             if val is not None and len(val):
                 h.update(self.score(val))
             self.history.append(h)
+            if checkpoint is not None:
+                self._save_checkpoint(Path(checkpoint), fp, ep, opt, sched, gen)
             if progress:
                 progress(json.dumps({k: (round(v, 4) if isinstance(v, float) else v) for k, v in h.items()
                                      if not isinstance(v, dict)}))
         return self.history
+
+    def _trainable(self, name: str) -> bool:
+        return not name.startswith(frozen_prefixes(self.cfg["training"]["freeze_embeddings"]))
+
+    def _save_checkpoint(self, path: Path, fp: str, epoch: int, opt, sched, gen) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        state = {"fingerprint": fp, "epoch": epoch,
+                 "trainable": {k: v for k, v in self.net.state_dict().items() if self._trainable(k)},
+                 "opt": opt.state_dict(), "sched": sched.state_dict(), "gen": gen.get_state(),
+                 "torch_rng": torch.get_rng_state(), "history": json.dumps(self.history, default=float)}
+        tmp = path.with_suffix(".tmp")
+        torch.save(state, tmp)
+        os.replace(tmp, path)                            # atomic: a crash mid-write leaves the previous epoch intact
 
     # --- prediction
     @torch.no_grad()
@@ -331,41 +368,139 @@ def _subset(df: pd.DataFrame, n: int, seed: int) -> pd.DataFrame:
     return pd.concat([first, take]).iloc[:n]
 
 
+HEAVY_JOBS = ("translate", "dl1 train", "rag build", "collect ")
+
+
+def _other_heavy_jobs() -> list[str]:
+    """Other running `scenariosense` commands that load a model or a large file (this process and its parents
+    excluded)."""
+    import psutil
+
+    me = psutil.Process()
+    skip = {me.pid} | {p.pid for p in me.parents()}
+    found = {}                                           # pid -> (ppid, command); Python interpreters only
+    for p in psutil.process_iter(["pid", "ppid", "name", "cmdline"]):
+        try:
+            name, cmd = str(p.info["name"] or "").lower(), " ".join(p.info["cmdline"] or [])
+        except (psutil.Error, TypeError):
+            continue
+        if (name.startswith("python") and p.info["pid"] not in skip and "-m scenariosense" in cmd
+                and any(j in cmd for j in HEAVY_JOBS)):
+            found[p.info["pid"]] = (p.info["ppid"], cmd[cmd.find("scenariosense"):][:80])
+    # a Windows venv python.exe is a launcher whose child is the real interpreter: count each job once
+    return [f"pid {pid}: {cmd}" for pid, (ppid, cmd) in found.items() if ppid not in found]
+
+
+def _smoke_seconds_per_item(root: Path) -> float | None:
+    """Training seconds per item from the latest smoke run (its first epoch also scored a validation slice)."""
+    rates = []
+    for m in sorted(root.glob("*-smoke/" + META)):
+        meta = json.loads(m.read_text(encoding="utf-8"))
+        h = meta.get("selection_history") or []
+        if h and meta.get("train_rows"):
+            rates.append(h[0]["seconds"] / (meta["train_rows"] + meta.get("val_rows", 0) / 4))
+    return rates[-1] if rates else None
+
+
+def preflight(cfg: dict | None = None, artifacts_root: Path | None = None) -> dict:
+    """Is the machine ready for a full run? Checks the pinned checkpoint, the training data, free RAM and that no
+    other heavy job is running; estimates the wall time from the latest smoke run."""
+    cfg = cfg or load_config()
+    pf = cfg["run"]["preflight"]
+    root = artifacts_root or paths.ROOT / cfg["outputs"]["artifacts_dir"]
+    problems, notes = [], []
+    d = model_dir(cfg)
+    if not all((d / f).exists() for f in cfg["model"]["files"]):
+        problems.append(f"pinned checkpoint incomplete in {d} - run `dl1 download`")
+    n_tr = n_va = 0
+    if paths.PCOLD_PARQUET.exists():
+        sp = pd.read_parquet(paths.PCOLD_PARQUET, columns=["split"])["split"].value_counts()
+        n_tr, n_va = int(sp.get("train", 0)), int(sp.get("val", 0))
+    else:
+        problems.append(f"{paths.PCOLD_PARQUET} missing - run `pcold`")
+    try:
+        import psutil
+
+        free = psutil.virtual_memory().available / 2**30
+        others = _other_heavy_jobs()
+    except ImportError:
+        free, others = None, []
+        notes.append("psutil not installed: free RAM and other jobs not checked")
+    if free is not None and free < pf["min_free_ram_gb"]:
+        problems.append(f"{free:.1f} GB RAM free < {pf['min_free_ram_gb']} GB")
+    if pf.get("alone") and others:
+        problems.append("other heavy jobs running: " + "; ".join(others))
+    rate = _smoke_seconds_per_item(root)
+    ep = cfg["training"]["epochs"]
+    est = None if rate is None else round(rate * (ep * (n_tr + n_va / 4) + ep * (n_tr + n_va)) / 3600, 1)
+    ckd = root / "_checkpoints"
+    ck = sorted(str(p) for p in ckd.glob("*/*.pt")) if ckd.exists() else []
+    return {"ok": not problems, "problems": problems, "notes": notes,
+            "free_ram_gb": None if free is None else round(free, 1), "min_free_ram_gb": pf["min_free_ram_gb"],
+            "train_rows": n_tr, "val_rows": n_va, "config_sha256": config_sha256(),
+            "estimated_hours_upper": est,
+            "estimate_basis": (f"latest smoke run's seconds per item; {ep} selection epochs + a refit of at most {ep}"
+                               if est is not None else "no smoke run to estimate from"),
+            "resumable_checkpoints": ck}
+
+
 def run_training(limit: int | None = None, epochs: int | None = None, smoke: bool = False,
                  factory_and_tokenizer: tuple | None = None, artifacts_root: Path | None = None,
                  log_mlflow: bool = True, frame: pd.DataFrame | None = None,
-                 progress: Callable[[str], None] | None = print) -> dict:
+                 progress: Callable[[str], None] | None = print, force: bool = False) -> dict:
     """Selection fit (train -> validation history -> best epoch), then the refit on train + validation, saved under
-    artifacts/dl1/<run>. `smoke`/`limit` runs are tagged as such and must never be reported as DL-1 results."""
+    artifacts/dl1/<run>. `smoke`/`limit` runs are tagged as such and must never be reported as DL-1 results.
+    Every epoch is checkpointed; re-running the same command resumes. A full run needs `preflight` to pass
+    (`force` overrides it and is recorded)."""
     cfg = load_config()
     seed = cfg["seed"]
     if epochs and not (smoke or limit):
         raise ValueError("--epochs overrides config/dl1.yaml: allowed only for smoke runs (--smoke or --limit)")
+    tag = "smoke" if (smoke or limit) else "full"
+    root = artifacts_root or paths.ROOT / cfg["outputs"]["artifacts_dir"]
+    pre = None
+    if tag == "full" and frame is None:
+        pre = preflight(cfg, root)
+        if not pre["ok"] and not force:
+            raise RuntimeError("DL-1 preflight failed: " + "; ".join(pre["problems"]) +
+                               " (wait for the other job to finish, or pass --force)")
     df, info = (frame, {"frame": "supplied"}) if frame is not None else training_frame()
     tr, va = df[df["split"] == "train"], df[df["split"] == "val"]
     if limit:
         tr, va = _subset(tr, limit, seed), _subset(va, max(7, limit // 4), seed)
     n_ep = epochs or cfg["training"]["epochs"]
     factory, tok = factory_and_tokenizer or pretrained(cfg)
+    fp = {"kind": tag, "dl1_config_sha256": config_sha256(), "model_revision": cfg["model"]["revision"],
+          "train_sha256": sha256_text("\n".join(tr["item_id"])), "val_sha256": sha256_text("\n".join(va["item_id"]))}
+    ck_dir = None
+    if cfg.get("run", {}).get("checkpoint_every_epoch"):
+        ck_dir = root / "_checkpoints" / sha256_text(json.dumps(fp, sort_keys=True))[:16]
     t0 = time.time()
     m = DL1(factory, tok, cfg)
-    hist = m.fit(tr, n_ep, val=va, progress=progress)
+    hist = m.fit(tr, n_ep, val=va, progress=progress, checkpoint=ck_dir and ck_dir / "select.pt",
+                 fingerprint={**fp, "phase": "select"})
     best = select_epoch(hist)
     final = DL1(factory, tok, cfg)
     if cfg["selection"]["refit_on_train_plus_val"]:
-        final.fit(pd.concat([tr, va]), best, progress=progress)          # final.history = the refit's epochs
+        final.fit(pd.concat([tr, va]), best, progress=progress, checkpoint=ck_dir and ck_dir / "refit.pt",
+                  fingerprint={**fp, "phase": "refit"})                 # final.history = the refit's epochs
     else:
         final = m
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    tag = "smoke" if (smoke or limit) else "full"
-    out = (artifacts_root or paths.ROOT / cfg["outputs"]["artifacts_dir"]) / f"{stamp}-{tag}"
+    out = root / f"{stamp}-{tag}"
     meta = {"run": out.name, "kind": tag, "dl1_config_sha256": config_sha256(), "model_id": cfg["model"]["id"],
             "model_revision": cfg["model"]["revision"], "seed": seed, "data": info,
             "train_rows": len(tr), "val_rows": len(va), "train_sha256": sha256_text("\n".join(tr["item_id"])),
             "val_sha256": sha256_text("\n".join(va["item_id"])), "epochs_run": n_ep, "chosen_epoch": best,
             "selection_history": hist, "wall_seconds": round(time.time() - t0, 1),
-            "torch": torch.__version__, "threads": torch.get_num_threads()}
+            "torch": torch.__version__, "threads": torch.get_num_threads(),
+            "preflight": pre, "preflight_forced": bool(force and pre is not None and not pre["ok"]),
+            "wall_seconds_note": "this process only; a resumed run's earlier epochs are in the histories' seconds"}
     final.save(out, meta)
+    if ck_dir is not None and ck_dir.exists():
+        import shutil
+
+        shutil.rmtree(ck_dir)                            # the run is saved; its checkpoints are no longer needed
     result = {"run_dir": str(out), "kind": tag, "chosen_epoch": best,
               "val_macro_f1_by_epoch": [round(h["val_macro_f1"], 4) for h in hist],
               "val_ece_at_chosen": round(hist[best - 1]["val_ece"], 4), "wall_seconds": meta["wall_seconds"]}

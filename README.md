@@ -90,7 +90,7 @@ data run. Individual steps:
 | `gcc [--cutoff YYYY-MM-DD]` | evaluate the jurisdiction profiles → readiness matrix |
 | `prereg lock \| verify \| render \| amend --note "…"` | pre-registration (see below) |
 | `check-models` | LLM training-cutoff registry (`config/llm_models.yaml`) and the startup gate for `LOCAL_LLM_MODEL` / `DEVILS_ADVOCATE_MODEL` |
-| `dl1 download \| info \| train [--limit N --epochs E --smoke --no-mlflow]` | DL-1 XLM-R classifier (see below) |
+| `dl1 download \| info \| preflight \| train [--limit N --epochs E --smoke --no-mlflow --force]` | DL-1 XLM-R classifier (see below) |
 | `dl2 frame \| smoke` | DL-2: describe the shared H2 severity frame, or fit on simulated data |
 | `dl3 frame \| smoke` | DL-3: describe the shared H3 event sequence, or fit on simulated data |
 | `kind2 frame \| smoke` | Kind-2 early warning: describe the real panel, or backtest on simulated data |
@@ -239,15 +239,26 @@ trained with the pre-registered class-weighted cross-entropy (w_c = N / (K·N_c)
 - **Outputs.** Each run writes `artifacts/dl1/<run>/` (git-ignored): `weights.safetensors` (trained parameters
   only, hash-checked on load) and `meta.json` (config hash, model revision, data hashes, class weights, epoch
   history). The MLflow experiment `scenariosense-dl1` is tagged `ss.stage=training`.
+- **Long-run safety (config v1.3).**
+  - Every epoch saves the full training state to `artifacts/dl1/_checkpoints/`: weights, optimiser, scheduler and
+    random-number states.
+  - Running the same command again resumes from the last completed epoch, and the result equals an uninterrupted
+    run (a test checks this).
+  - A checkpoint from a different config, data, phase or epoch count is refused, never silently discarded.
+  - Checkpoints are deleted once the run is saved.
+- **Preflight.** A full run first checks the pinned checkpoint, the training data, free RAM (at least 4 GB) and
+  that no other heavy `scenariosense` job is running, such as the translation. It also estimates the wall time
+  from the latest smoke run. `--force` overrides the check, and this is recorded in `meta.json`.
 
 ```powershell
 .\.venv\Scripts\python.exe -m scenariosense dl1 download
 .\.venv\Scripts\python.exe -m scenariosense dl1 train --limit 64 --epochs 1 --smoke
+.\.venv\Scripts\python.exe -m scenariosense dl1 preflight
 .\.venv\Scripts\python.exe -m scenariosense dl1 train
 ```
 
-The first command fetches the pinned checkpoint, the second is a smoke run (tagged, never a result), and the third
-is the full run. `--epochs` is refused on full runs.
+The first command fetches the pinned checkpoint. The second is a smoke run, tagged as such and never a result. The
+third checks the machine, and the fourth is the full run. `--epochs` is refused on full runs.
 
 ## H5 comparator: the expert checklist (`baselines/checklist.py`, `config/checklist/expert_checklist_v1.yaml`)
 

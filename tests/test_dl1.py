@@ -188,3 +188,67 @@ def test_gradient_accumulation_gives_the_same_step_as_one_batch(cfg, monkeypatch
         nets.append(m.net.state_dict())
     for k in nets[0]:
         assert torch.allclose(nets[0][k], nets[1][k], atol=1e-5), k
+
+
+# ----------------------------------------------------------------------------- long-run safety (config v1.3)
+
+
+class Stop(Exception):
+    pass
+
+
+def _stop_after(n):
+    seen = []
+
+    def cb(msg):
+        if '"epoch"' in msg:
+            seen.append(msg)
+            if len(seen) == n:
+                raise Stop
+    return cb
+
+
+def test_an_interrupted_fit_resumes_to_the_same_result(cfg, tmp_path):
+    df = toy()
+    tr, va = df[df["split"] == "train"], df[df["split"] == "val"]
+    ref = dl1.DL1(tiny_factory(), WordTok(), cfg)
+    ref.fit(tr, 3, val=va, progress=None)
+    ck, fp = tmp_path / "select.pt", {"phase": "select"}
+    with pytest.raises(Stop):                                    # "crash" after epoch 1 (its checkpoint is saved)
+        dl1.DL1(tiny_factory(), WordTok(), cfg).fit(tr, 3, val=va, progress=_stop_after(1), checkpoint=ck,
+                                                    fingerprint=fp)
+    msgs = []
+    resumed = dl1.DL1(tiny_factory(), WordTok(), cfg)
+    resumed.fit(tr, 3, val=va, progress=msgs.append, checkpoint=ck, fingerprint=fp)
+    assert '"resumed_after_epoch": 1' in msgs[0]
+    a, b = ref.net.state_dict(), resumed.net.state_dict()
+    for k in a:
+        assert torch.allclose(a[k], b[k], atol=1e-6), k
+    strip = lambda h: [{k: v for k, v in e.items() if k != "seconds"} for e in h]  # noqa: E731
+    assert json.loads(json.dumps(strip(ref.history), default=float)) == strip(resumed.history)
+    with pytest.raises(ValueError, match="different run"):       # same file, different data or settings
+        dl1.DL1(tiny_factory(), WordTok(), cfg).fit(tr.iloc[:-1], 3, checkpoint=ck, fingerprint=fp, progress=None)
+
+
+def test_run_training_checkpoints_then_cleans_up(cfg, tmp_path, monkeypatch):
+    monkeypatch.setattr(dl1, "load_config", lambda: cfg)
+    with pytest.raises(Stop):
+        dl1.run_training(epochs=2, smoke=True, factory_and_tokenizer=(tiny_factory(), WordTok()),
+                         artifacts_root=tmp_path, log_mlflow=False, frame=toy(), progress=_stop_after(1))
+    assert len(list((tmp_path / "_checkpoints").glob("*/select.pt"))) == 1
+    r = dl1.run_training(epochs=2, smoke=True, factory_and_tokenizer=(tiny_factory(), WordTok()),
+                         artifacts_root=tmp_path, log_mlflow=False, frame=toy(), progress=None)
+    assert r["kind"] == "smoke" and not list((tmp_path / "_checkpoints").glob("*/*.pt"))
+
+
+def test_preflight_blocks_a_full_run_beside_another_heavy_job(cfg, tmp_path, monkeypatch):
+    monkeypatch.setattr(dl1, "load_config", lambda: cfg)
+    monkeypatch.setattr(dl1, "_other_heavy_jobs", lambda: ["pid 1: scenariosense translate pcold"])
+    pre = dl1.preflight(cfg, tmp_path)
+    assert not pre["ok"] and any("translate" in p for p in pre["problems"])
+    with pytest.raises(RuntimeError, match="preflight failed"):
+        dl1.run_training(factory_and_tokenizer=(tiny_factory(), WordTok()), artifacts_root=tmp_path,
+                         log_mlflow=False, progress=None)
+    monkeypatch.setattr(dl1, "_other_heavy_jobs", lambda: [])
+    cfg["run"]["preflight"]["min_free_ram_gb"] = 0.0
+    assert "translate" not in " ".join(dl1.preflight(cfg, tmp_path)["problems"])

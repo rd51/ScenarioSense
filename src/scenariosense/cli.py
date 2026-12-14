@@ -130,8 +130,13 @@ def cmd_dl1(a) -> int:
         _print({"config_sha256": dl1.config_sha256(), "model": cfg["model"]["id"], "revision": cfg["model"]["revision"],
                 "checkpoint_present": all((d / f).exists() for f in cfg["model"]["files"]),
                 "runs": sorted(x.name for x in (dl1.paths.ROOT / cfg["outputs"]["artifacts_dir"]).glob("*") if x.is_dir())})
+    elif a.action == "preflight":
+        r = dl1.preflight()
+        _print(r)
+        return 0 if r["ok"] else 1
     else:
-        _print(dl1.run_training(limit=a.limit, epochs=a.epochs, smoke=a.smoke, log_mlflow=not a.no_mlflow))
+        _print(dl1.run_training(limit=a.limit, epochs=a.epochs, smoke=a.smoke, log_mlflow=not a.no_mlflow,
+                                force=a.force))
     return 0
 
 
@@ -486,8 +491,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("what", choices=["pcold"])
     s.add_argument("--limit", type=int, default=None, help="translate at most N new items (resumable)")
     s.set_defaults(fn=cmd_translate)
-    s = sub.add_parser("dl1", help="DL-1 XLM-R event classifier (config/dl1.yaml): download | info | train")
-    s.add_argument("action", choices=["download", "info", "train"])
+    s = sub.add_parser("dl1", help="DL-1 XLM-R event classifier (config/dl1.yaml): download | info | preflight | train")
+    s.add_argument("action", choices=["download", "info", "preflight", "train"])
+    s.add_argument("--force", action="store_true", help="run a full training run even if preflight fails (recorded)")
     s.add_argument("--limit", type=int, default=None, help="train on a seeded slice of N items (a smoke run)")
     s.add_argument("--epochs", type=int, default=None, help="override the configured epochs (smoke runs only)")
     s.add_argument("--smoke", action="store_true", help="tag the run as a smoke run")
