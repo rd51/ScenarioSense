@@ -117,8 +117,9 @@ Rules carried over from CLAUDE.md:
 | Model | Output (proposed) | Status |
 |---|---|---|
 | DL-1 | `{model_ref: "DL-1:<run>", event_type, probabilities: {code: p}}` | built; the full training run is pending |
-| DL-2 | `{model_ref: "DL-2:<run>:q05" / ":q95", band_low_usd, band_high_usd, level: 0.90, covariates, note: "penalty proxy, not loss"}` | not built |
-| DL-3 | `{model_ref: "DL-3:<run>", rate_per_year, interval, branching_ratio, horizon}` | not built |
+| DL-2 | `{model_ref: "DL-2:<run>:q05" / ":q95", band_low_usd, band_high_usd, level: 0.90, covariates, note: "penalty proxy, not loss"}` | built (`models/dl2.py`); not run on real folds |
+| DL-3 | `{model_ref: "DL-3:<run>", rate_per_year, interval, branching_ratio, horizon}` | built (`models/dl3.py`); not run on real folds |
+| Kind-2 | `{model_ref: "Kind-2:<cfg>", stream, as_of, horizon_days: 90, target, p, threshold, alarm, note}` - from `models.kind2.score_now`; **auxiliary**: for the Macro-Geo / News agents, never a number in the card's band | built (`models/kind2.py`); not backtested on real data |
 
 Until DL-2 and DL-3 exist, cards carry **no band, frequency or rating**. They say so rather than filling the gap.
 In `CardView` terms, `band_mid` and `risk_rating` are `None` on every card. d then compares only event type and

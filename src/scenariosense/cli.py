@@ -312,6 +312,27 @@ def cmd_dl3(a) -> int:
     return 0
 
 
+def cmd_kind2(a) -> int:
+    """Kind-2 early warning: describe the real panel, or backtest on simulated data. No real backtest here: that runs
+    once config/kind2.yaml `before_any_real_run` is met."""
+    from .models import kind2 as K
+
+    if a.action == "frame":
+        streams, info = K.event_streams()
+        panel = K.build_panel(streams)
+        lab = panel.dropna(subset=["y"])
+        info.update({"rows": int(len(panel)), "labelled": int(len(lab)), "base_rate": round(float(lab["y"].mean()), 4),
+                     "positives_by_stream": lab.groupby("stream")["y"].sum().astype(int).to_dict(),
+                     "first_origin": str(panel["t"].min().date()), "last_origin": str(panel["t"].max().date()),
+                     "features": K.feature_sets(panel, K.load_config())})
+        _print(info)
+        return 0
+    ev, cov = K.simulate(seed=1)
+    r = K.backtest(K.build_panel(ev, cov))
+    _print({"kind": "SIMULATED smoke run - not evidence", "pooled": r["pooled"]})
+    return 0
+
+
 def cmd_amounts(a) -> int:
     from .data import us_amounts as u
 
@@ -441,6 +462,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("dl3", help="DL-3 Transformer Hawkes: frame (describe H3 event sequence) | smoke (simulated fit)")
     s.add_argument("action", choices=["frame", "smoke"])
     s.set_defaults(fn=cmd_dl3)
+    s = sub.add_parser("kind2", help="Kind-2 early warning: frame (describe the real panel) | smoke (simulated backtest)")
+    s.add_argument("action", choices=["frame", "smoke"])
+    s.set_defaults(fn=cmd_kind2)
     s = sub.add_parser("rag", help="S3 retrieval (config/rag.yaml): download | build | info | search")
     s.add_argument("action", choices=["download", "build", "info", "search"])
     s.add_argument("query", nargs="?", help="search text")

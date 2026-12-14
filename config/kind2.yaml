@@ -1,0 +1,64 @@
+# Kind-2 early warning (CLAUDE.md §6; prereg `kind2_early_warning`). Written 14 Dec 2026, before any backtest run.
+# AUXILIARY - not a hypothesis. It answers: P(an operational-risk enforcement episode starts within h days | what is
+# known at t). Accuracy is shown on backtested history, never by a live call "coming true" (that is Kind-3).
+# Every Kind-2 artifact records this file's SHA-256.
+version: "1.0"
+
+# ---------------------------------------------------------------- fixed by the prereg
+horizon_days: 90                         # prereg
+cost_missed_to_false_alarm: 10           # prereg: expected cost = 10 * FN + FP, per origin
+metric: roc_auc                          # prereg: ROC-AUC on backtested rolling windows
+threshold_rule: "minimise expected cost on the validation block; recall at that threshold is reported"   # prereg
+baseline: "logistic regression on lagged event counts"                                                   # prereg
+
+# ---------------------------------------------------------------- not fixed by the prereg: DECISION items
+target:
+  # DECISION: the prereg does not define "an op-risk event starts". Two definitions are built; `surge` is the default.
+  kind: surge
+  surge:                                 # per regulator: the count in (t, t+h] exceeds the 90th percentile of that
+    quantile: 0.9                        # regulator's h-day counts over the 5 years before t (trailing - no look-ahead)
+    trailing_years: 5
+    onset_only: true                     # "starts": the window (t-h, t] was NOT itself a surge; ongoing surges drop out
+    # KNOWN ARTIFACT: for a sparse stream the bar is 0, so "surge" means "any event" (FinCEN: 120 events, 91 positive
+    # origins). Report per stream; consider a minimum bar of 1 (DECISION).
+  severe_penalty:                        # US-wide: at least one penalty >= the threshold (Dec-2025 USD) in (t, t+h]
+    threshold_usd: 100000000
+
+data:
+  regulators: [OCC, FRB, FinCEN, SEC, CFPB]   # US only: UAE events never train a model (L3)
+  enforcement_only: true
+  origin_every_days: 7
+  start: "1995-01-01"                    # first origin; a regulator also needs `trailing_years` of history first
+
+features:
+  counts_windows_days: [30, 90, 365]     # the baseline's features: log1p counts strictly before t, plus
+                                         # days since the last event and "currently in a surge"
+  leading_indicators:                    # as-of daily panel (covariates_daily.parquet); real_time: true series ONLY -
+    level: [VIXCLS, STLFSI4, T10Y3M, T10Y2Y, NYFED_RECPROB]          # USREC and IMF are refused (look-ahead)
+    mean_30d: [GPRD]
+    change_90d: [RWTC, VIXCLS]           # asinh difference (~ log change, defined for WTI's negative 2020 print) for
+                                         # RWTC; plain difference for the rest
+  # DECISION (needs an amendment): which leading indicators. These are the series config/covariates.yaml marks
+  # `used_for: Kind-2` and real_time: true.
+
+model:
+  kind: logistic
+  C: 1.0                                 # L2; the same for the baseline
+  class_weight: null                     # the cost ratio acts through the threshold, not the fit
+
+backtest:
+  origins: annual                        # first day of each year
+  first_origin_year: 2005
+  validation_years: 2                    # threshold block: the 2 years of origins before the label-known cutoff
+  # Train on origins t with t + h <= T (labels fully known at the cutoff T); the test year is [T, T + 1y); test rows
+  # whose label window runs past the end of the event table are dropped.
+  block_bootstrap: {block_weeks: 13, draws: 2000, seed: 42}
+
+outputs:
+  artifacts_dir: artifacts/kind2
+
+before_any_real_run:
+  - "the DECISION items above agreed (target definition; leading-indicator list amended into the prereg)"
+  - "prereg approved by the team (status `approved`)"
+
+changes: []

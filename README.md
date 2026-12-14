@@ -93,6 +93,7 @@ data run. Individual steps:
 | `dl1 download \| info \| train [--limit N --epochs E --smoke --no-mlflow]` | DL-1 XLM-R classifier (see below) |
 | `dl2 frame \| smoke` | DL-2: describe the shared H2 severity frame, or fit on simulated data |
 | `dl3 frame \| smoke` | DL-3: describe the shared H3 event sequence, or fit on simulated data |
+| `kind2 frame \| smoke` | Kind-2 early warning: describe the real panel, or backtest on simulated data |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
 | `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
 | `schedule run \| due \| status [--only JOB]` | S6 live-data jobs (for cron / Task Scheduler) |
@@ -323,6 +324,52 @@ sensitivity.
 ```powershell
 .\.venv\Scripts\python.exe -m scenariosense dl3 frame
 .\.venv\Scripts\python.exe -m scenariosense dl3 smoke
+```
+
+## Kind-2: early warning (`models/kind2.py`, `config/kind2.yaml`)
+
+Kind-2 is an **auxiliary** model, not a hypothesis. It estimates the probability that an enforcement episode
+starts in the next 90 days, given only what was known at the start of the day.
+
+**What it predicts**
+- The unit is a US regulator at a weekly origin.
+- **Default target ("surge").** The regulator's 90-day count exceeds the 90th percentile of its own 90-day counts
+  over the previous 5 years. That bar uses only past data.
+- **Starts only.** Origins already inside a surge are dropped, so a positive means a surge is starting.
+- **Alternative target.** A US-wide stream of penalties of at least $100M.
+- **Open decision.** The pre-registration doesn't say what "an event starts" means, so the target needs team
+  agreement.
+
+**The two models**
+- **Baseline** (as pre-registered): logistic regression on lagged event counts.
+- **Model:** the same regression plus real-time leading indicators from the as-of daily panel.
+- **Look-ahead guard.** Series that are revised later or dated after the fact (USREC, IMF) are refused.
+
+**Backtest**
+- One origin per year. Training uses only origins whose 90-day label window has closed.
+- The alarm threshold minimises 10 × missed + false alarms on a 2-year validation block.
+- Reported: ROC-AUC per origin and pooled, a block-bootstrap CI on the AUC gain, and cost and recall at the
+  threshold. Results are also compared with the trivial always-alarm and never-alarm policies.
+
+**Tested on simulated data**
+- When a planted indicator leads events by 45 days, the model finds it: AUC 0.90 vs 0.80 for the baseline, and it
+  beats both trivial policies.
+- When the indicator carries no signal, the AUC-gain CI spans 0.
+- Features never see day t itself; labels never see before t.
+
+**Real panel** (`kind2 frame`): 5,698 regulator-weeks from 1995 to 2026, with a 7.8% base rate.
+- **Known artifact.** For sparse streams the surge bar is 0, so "surge" just means "any event". For example, FinCEN
+  has 120 events and 91 positive weeks. Report results per regulator.
+
+**Not backtested on real data yet.** Waiting on the target definition, the leading-indicator list (needs an
+amendment) and the pre-registration sign-off.
+
+`score_now` gives each regulator's live probability, threshold and alarm, in the shape proposed in
+`contracts/S4_interface.md` for the Macro-Geo and News agents. It is never a number on the card's band.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense kind2 frame
+.\.venv\Scripts\python.exe -m scenariosense kind2 smoke
 ```
 
 ## S3 retrieval and the evidence gate (`src/scenariosense/rag/`)
