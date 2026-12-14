@@ -1,0 +1,305 @@
+# LLM registry - every model that may see held-out events (sensors, Verifier, Arbiter, Devil's Advocate,
+# single-LLM baseline) must have an entry here. Read by scenariosense.llm_registry; checked at startup.
+#
+# Rules (enforced in code, not by hand):
+#   * claimed_training_cutoff comes ONLY from the vendor's model card or official docs (source_url).
+#     Nothing is filled from memory. No documented cutoff -> "unknown" -> NOT allowed.
+#   * Month-precision claims ("2025-07") are read as the LAST day of that month (the model may hold data up to it).
+#   * Allowed iff cutoff <= LLM_TRAINING_CUTOFF_MAX (default 2025-07-23) AND status is available or deprecated
+#     with a shutdown date still in the future. "rerouted" (the endpoint now serves a different model, whose cutoff
+#     was not checked), "restricted" (verified NOT callable with this project's API key) and "shut_down" are never
+#     allowed.
+#   * Where a card gives both, the TRAINING-DATA cutoff governs, not the "reliable knowledge" cutoff.
+#   * provider = the API/runtime used to call the model; vendor = who trained it. The Devil's Advocate must come
+#     from a different vendor than the sensors.
+# A release date is recorded for context only. It is not used as a cutoff, even when it would bound one.
+
+checked_on: 2026-12-09
+
+models:
+  # ----------------------------------------------------------------------------- hosted (Devil's Advocate candidates)
+  - id: gemini-4-hydrogen
+    provider: google
+    vendor: Google
+    claimed_training_cutoff: "2026-03"
+    cutoff_wording: "The knowledge cutoff for Gemini 4 Hydrogen is March 2026"
+    source_url: https://deepmind.google/models/model-cards/gemini-4-hydrogen/
+    checked_on: 2026-12-09
+    release_date: "2026-11-12"
+    status: available
+    notes: "Adapted from Gemini 4 Carbon; neither card states a separate training-data date."
+
+  - id: gemini-4-carbon
+    provider: google
+    vendor: Google
+    claimed_training_cutoff: "2026-03"
+    cutoff_wording: "The knowledge cutoff for Gemini 4 Carbon is March 2026"
+    source_url: https://deepmind.google/models/model-cards/gemini-4-carbon/
+    checked_on: 2026-12-09
+    release_date: "2026-11-10"
+    status: available
+
+  - id: gemini-3.5-flash
+    provider: google
+    vendor: Google
+    claimed_training_cutoff: "2025-01"
+    cutoff_wording: "Gemini 3.5 Flash has a knowledge cutoff of January 2025."
+    source_url: https://aistudio.google.com/docs/whats-new-gemini-3.5
+    checked_on: 2026-12-09
+    release_date: "2026-05-19"
+    status: rerouted
+    served_by: gemini-3.6-flash
+    notes: "Deprecated; requests auto-route to gemini-3.6-flash, whose cutoff was not checked."
+
+  - id: gemini-3.5-flash-lite
+    provider: google
+    vendor: Google
+    claimed_training_cutoff: unknown
+    cutoff_wording: "not stated on the model page"
+    source_url: https://aistudio.google.com/docs/models/gemini-3.5-flash-lite
+    checked_on: 2026-12-09
+    release_date: "2026-07-21"
+    status: available
+
+  - id: gemini-2.5-flash
+    provider: google
+    vendor: Google
+    claimed_training_cutoff: "2025-01"
+    cutoff_wording: "Knowledge cutoff January 2025"
+    source_url: https://aistudio.google.com/docs/models/gemini-2.5-flash
+    checked_on: 2026-12-09
+    release_date: "2025-06-17"
+    status: rerouted
+    served_by: gemini-3.5-flash-lite
+    shutdown_date: 2026-12-01
+    notes: "Deprecations page: from 2026-12-01 requests auto-route to gemini-3.5-flash-lite (cutoff not stated)."
+
+  - id: gemini-2.5-flash-lite
+    provider: google
+    vendor: Google
+    claimed_training_cutoff: "2025-01"
+    cutoff_wording: "Knowledge cutoff January 2025"
+    source_url: https://aistudio.google.com/docs/models/gemini-2.5-flash-lite
+    checked_on: 2026-12-09
+    release_date: "2025-07-22"
+    status: restricted
+    notes: "Passes the cutoff, but NOT callable with this project's Google key: generateContent returned 404 'no longer available to new users' (tested 2026-12-09). The page limits access to earlier 2.5 users."
+
+  - id: claude-haiku-4-5-20251001
+    provider: anthropic
+    vendor: Anthropic
+    claimed_training_cutoff: "2025-07"
+    cutoff_wording: "Training data cutoff: Jul 2025 (reliable knowledge cutoff: Feb 2025)"
+    source_url: https://platform.claude.com/docs/en/models/haiku-4-5/overview
+    checked_on: 2026-12-09
+    status: available
+    notes: "July 2025 is read as 2025-07-31, after the maximum; the training-data date governs."
+
+  - id: claude-haiku-5-5
+    provider: anthropic
+    vendor: Anthropic
+    claimed_training_cutoff: "2026-06"
+    cutoff_wording: "Training data cutoff: Jun 2026"
+    source_url: https://platform.claude.com/docs/en/about-claude/models/overview
+    checked_on: 2026-12-09
+    status: available
+
+  - id: gpt-4.1-mini-2025-04-14
+    provider: openai
+    vendor: OpenAI
+    claimed_training_cutoff: "2024-06-01"
+    cutoff_wording: "Jun 01, 2024 knowledge cutoff"
+    source_url: https://developers.openai.com/api/docs/models/gpt-4.1-mini
+    checked_on: 2026-12-09
+    status: deprecated
+    shutdown_date: 2027-01-14
+    notes: "Shutdown from https://developers.openai.com/api/docs/deprecations; too short-lived for this project."
+
+  - id: gpt-4o-mini-2024-07-18
+    provider: openai
+    vendor: OpenAI
+    claimed_training_cutoff: "2023-10-01"
+    cutoff_wording: "Oct 01, 2023 knowledge cutoff"
+    source_url: https://developers.openai.com/api/docs/models/gpt-4o-mini
+    checked_on: 2026-12-09
+    status: deprecated
+    shutdown_date: 2027-01-14
+    notes: "Shutdown from https://developers.openai.com/api/docs/deprecations."
+
+  - id: google/gemma-3-12b-it
+    provider: nvidia
+    vendor: Google
+    claimed_training_cutoff: "2024-08"
+    cutoff_wording: "The knowledge cutoff date for the training data was August 2024."
+    source_url: https://gemma.ai/models/gemma-3/
+    checked_on: 2026-12-09
+    status: restricted
+    notes: "Listed by the NVIDIA API for this project's key, but chat/completions returned 403 'Authorization failed' (tested 2026-12-09). Not served by the Gemini API."
+
+  # ----------------------------------------------------------------------------- local, Ollama (sensor and Devil's Advocate candidates)
+  - id: llama3.1:8b
+    provider: ollama
+    vendor: Meta
+    claimed_training_cutoff: "2023-12"
+    cutoff_wording: "The pretraining data has a cutoff of December 2023."
+    source_url: https://github.com/meta-llama/llama-models/blob/main/models/llama3_1/MODEL_CARD.md
+    checked_on: 2026-12-09
+    release_date: "2024-07-23"
+    status: available
+    download_size: 4.9GB
+    size_source_url: https://ollama.com/library/llama3.1/tags
+
+  - id: llama3:8b
+    provider: ollama
+    vendor: Meta
+    claimed_training_cutoff: "2023-03"
+    cutoff_wording: "The pretraining data has a cutoff of March 2023 for the 8B"
+    source_url: https://github.com/meta-llama/llama-models/blob/main/models/llama3/MODEL_CARD.md
+    checked_on: 2026-12-09
+    release_date: "2024-04-18"
+    status: available
+    download_size: 4.7GB
+    size_source_url: https://ollama.com/library/llama3/tags
+    notes: "8K context window."
+
+  - id: olmo2:7b
+    provider: ollama
+    vendor: AI2
+    claimed_training_cutoff: "2023-12"
+    cutoff_wording: "Date cutoff: Dec. 2023. (base-model card; the Instruct card states none)"
+    source_url: https://huggingface.co/allenai/OLMo-2-1124-7B
+    checked_on: 2026-12-09
+    release_date: "2024-11"
+    status: available
+    download_size: 4.5GB
+    size_source_url: https://ollama.com/library/olmo2/tags
+    notes: "4K context window. The cutoff is stated for the base model the Instruct model is built on."
+
+  - id: qwen2.5:7b
+    provider: ollama
+    vendor: Alibaba Qwen
+    claimed_training_cutoff: unknown
+    cutoff_wording: "not stated on the official card"
+    source_url: https://huggingface.co/Qwen/Qwen2.5-7B-Instruct
+    checked_on: 2026-12-09
+    status: available
+    download_size: 4.7GB
+    size_source_url: https://ollama.com/library/qwen2.5/tags
+
+  - id: qwen3:8b
+    provider: ollama
+    vendor: Alibaba Qwen
+    claimed_training_cutoff: unknown
+    cutoff_wording: "not stated on the official card"
+    source_url: https://huggingface.co/Qwen/Qwen3-8B
+    checked_on: 2026-12-09
+    status: available
+    download_size: 5.2GB
+    size_source_url: https://ollama.com/library/qwen3/tags
+
+  - id: mistral:7b
+    provider: ollama
+    vendor: Mistral AI
+    claimed_training_cutoff: unknown
+    cutoff_wording: "not stated on the official card (v0.3)"
+    source_url: https://huggingface.co/mistralai/Mistral-7B-Instruct-v0.3
+    checked_on: 2026-12-09
+    status: available
+    download_size: 4.4GB
+    size_source_url: https://ollama.com/library/mistral/tags
+
+  - id: granite3.3:8b
+    provider: ollama
+    vendor: IBM
+    claimed_training_cutoff: unknown
+    cutoff_wording: "not stated on the official card"
+    source_url: https://huggingface.co/ibm-granite/granite-3.3-8b-instruct
+    checked_on: 2026-12-09
+    release_date: "2025-04-16"
+    status: available
+    download_size: 4.9GB
+    size_source_url: https://ollama.com/library/granite3.3/tags
+
+  - id: granite3.1-dense:8b
+    provider: ollama
+    vendor: IBM
+    claimed_training_cutoff: unknown
+    cutoff_wording: "not stated on the official card"
+    source_url: https://huggingface.co/ibm-granite/granite-3.1-8b-instruct
+    checked_on: 2026-12-09
+    release_date: "2024-12-18"
+    status: available
+    download_size: 5.0GB
+    size_source_url: https://ollama.com/library/granite3.1-dense/tags
+
+  - id: aya-expanse:8b
+    provider: ollama
+    vendor: Cohere
+    claimed_training_cutoff: unknown
+    cutoff_wording: "not stated on the official card"
+    source_url: https://huggingface.co/CohereLabs/aya-expanse-8b
+    checked_on: 2026-12-09
+    status: available
+    download_size: 5.1GB
+    size_source_url: https://ollama.com/library/aya-expanse/tags
+
+  - id: command-r7b:7b
+    provider: ollama
+    vendor: Cohere
+    claimed_training_cutoff: unknown
+    cutoff_wording: "not stated on the official card"
+    source_url: https://huggingface.co/CohereLabs/c4ai-command-r7b-12-2024
+    checked_on: 2026-12-09
+    status: available
+    download_size: 5.1GB
+    size_source_url: https://ollama.com/library/command-r7b/tags
+
+  - id: gemma3:12b
+    provider: ollama
+    vendor: Google
+    claimed_training_cutoff: "2024-08"
+    cutoff_wording: "The knowledge cutoff date for the training data was August 2024."
+    source_url: https://gemma.ai/models/gemma-3/
+    checked_on: 2026-12-09
+    status: available
+    download_size: 8.2GB
+    size_source_url: https://ollama.com/library/gemma3/tags
+    notes: "128K context. Card covers all Gemma 3 sizes (270M, 1B, 4B, 12B, 27B)."
+
+  - id: gemma3:4b
+    provider: ollama
+    vendor: Google
+    claimed_training_cutoff: "2024-08"
+    cutoff_wording: "The knowledge cutoff date for the training data was August 2024."
+    source_url: https://gemma.ai/models/gemma-3/
+    checked_on: 2026-12-09
+    status: available
+    download_size: 3.4GB
+    size_source_url: https://ollama.com/library/gemma3/tags
+    notes: "128K context."
+
+  - id: phi3.5:3.8b
+    provider: ollama
+    vendor: Microsoft
+    claimed_training_cutoff: "2023-10"
+    cutoff_wording: "trained on an offline dataset with cutoff date October 2023"
+    source_url: https://huggingface.co/microsoft/Phi-3.5-mini-instruct
+    checked_on: 2026-12-09
+    release_date: "2024-08"
+    status: available
+    download_size: 2.2GB
+    size_source_url: https://ollama.com/library/phi3.5/tags
+    notes: "128K context; 3.8B parameters."
+
+  - id: phi3:14b
+    provider: ollama
+    vendor: Microsoft
+    claimed_training_cutoff: "2023-10"
+    cutoff_wording: "trained on an offline dataset with cutoff date October 2023 (Phi-3-medium-4k card)"
+    source_url: https://huggingface.co/microsoft/Phi-3-medium-4k-instruct
+    checked_on: 2026-12-09
+    release_date: "2024-05-21"
+    status: available
+    download_size: 7.9GB
+    size_source_url: https://ollama.com/library/phi3/tags
+    notes: "Ollama lists 128K context for this tag; the cutoff was read on the 4K-context card of the same model family."

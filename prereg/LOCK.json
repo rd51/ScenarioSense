@@ -1,0 +1,48 @@
+{
+  "version": "1.5",
+  "sha256": "30235bd7d800036c065a7e2790be2316b8ea91bf60164d151f5ad5358afa53b5",
+  "locked_at": "2026-12-14T12:50:06+00:00",
+  "file": "prereg/preregistration.yaml",
+  "note": "v1.5: (1) name the pinned MT model for H1 translate-train: Helsinki-NLP/opus-mt-zh-en revision cf109095 (CC-BY-4.0), before any translation run; (2) H2 UAE line: 95 UAE amounts after the document pass (was 13), still descriptive only; (3) gold labels: failure-path code list v1 and annotation guidelines named, set-field kappa defined; (4) US dev subset allocation fixed at 60 per regulator, seed 42. Status stays pending_team_signoff; no metric, threshold or comparator changed.",
+  "previous": {
+    "version": "1.4",
+    "sha256": "2da973ea59476f8e0249908ee684dab46e00026332c0c05ee733f9daccbd3777",
+    "locked_at": "2026-12-13T08:46:27+00:00",
+    "file": "prereg/preregistration.yaml",
+    "note": "v1.4: remove the H5 regulatory_fit blocker on data-residency failures. The CBUAE C 1/2026 article index was verified against the primary Rulebook text on 13 Dec 2026: data residency is Art. 8.9 only; Art. 17 is Enforcement & Sanctions, so there is no 8.9-vs-17 split. Data-residency failures are now scored like any other article. Status stays pending_team_signoff; no metric, threshold or comparator changed.",
+    "previous": {
+      "version": "1.3",
+      "sha256": "a18fdb9fb47efe84195b06c6b0455a36a2a6c40cad3b9656eead4b0c77e29019",
+      "locked_at": "2026-12-10T08:55:01+00:00",
+      "file": "prereg/preregistration.yaml",
+      "note": "v1.3: Devil's Advocate model gemma3:12b -> gemma3:4b (same Gemma 3 model card, same documented cutoff Aug 2024, same vendor Google). Reason: gemma3:12b failed to load on the 16 GB build machine (out of memory). llm_training_cutoff stays 2024-08-31; status stays pending_team_signoff; no thresholds changed.",
+      "previous": {
+        "version": "1.2",
+        "sha256": "2b15709ed220eb18bee54d16958572b50a70789c91b0211de3c27fd90260145d",
+        "locked_at": "2026-12-10T07:55:45+00:00",
+        "file": "prereg/preregistration.yaml",
+        "note": "v1.2: set global.llm_training_cutoff.value = 2024-08-31, the latest documented cutoff of the configured models (llama3.1:8b Dec 2023; gemma3:12b Aug 2024); 82 UAE held-out events remain. Status stays pending_team_signoff. No thresholds changed.",
+        "previous": {
+          "version": "1.1",
+          "sha256": "8023ae0304135b5e2689212c8e7a057221d7143666b54ff5167ec25106d5489b",
+          "locked_at": "2026-12-09T04:20:01+00:00",
+          "file": "prereg/preregistration.yaml",
+          "note": "v1.1: add top-level status: pending_team_signoff (evaluation refuses until 'approved'); record the hard LLM training-cutoff ceiling 2025-07-23 for every LLM that sees held-out events. No thresholds changed.",
+          "previous": {
+            "version": "1.0",
+            "sha256": "dd1aa574438705752da4c061fd1741db6837a90eec00f819b5842d42d5ced0f2",
+            "locked_at": "2026-12-09T02:59:31+00:00",
+            "file": "prereg/preregistration.yaml",
+            "note": "initial lock, Phase 1 (9 Dec 2026); thresholds proposed by the build, pending team sign-off before the first baseline run",
+            "evaluation_runs_at_lock": false
+          },
+          "evaluation_runs_at_lock": false
+        },
+        "evaluation_runs_at_lock": false
+      },
+      "evaluation_runs_at_lock": false
+    },
+    "evaluation_runs_at_lock": false
+  },
+  "evaluation_runs_at_lock": false
+}

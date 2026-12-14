@@ -1,0 +1,53 @@
+# Classical baselines (CLAUDE.md §3 step 2: "fit and lock all baselines before DL-1/2/3").
+# Every hyperparameter, grid and seed is fixed HERE, before any baseline sees real data, and the file's SHA-256
+# is recorded with each baseline fit. Changing it after a real fit is a deviation to report, not a tweak.
+# Each entry names the pre-registration comparator it implements (prereg/preregistration.yaml).
+
+version: 1
+written_on: 2026-12-14
+seed: 42
+
+H1:   # "TF-IDF (word 1-2 + char 2-5) + linear SVM, class_weight=balanced, C tuned on validation" / "Complement NB"
+  tfidf:
+    word: {ngram_range: [1, 2], min_df: 2, sublinear_tf: true, lowercase: true}
+    char: {analyzer: char_wb, ngram_range: [2, 5], min_df: 2, sublinear_tf: true, lowercase: true}
+  svm: {class_weight: balanced, C_grid: [0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0], max_iter: 20000}
+  complement_nb: {alpha_grid: [0.01, 0.03, 0.1, 0.3, 1.0]}
+  selection: "macro-F1 on the validation split (P-COLD 85/15, seeded); ties -> smaller C / larger alpha"
+  translate_train: >-
+    Lexical baselines cannot read Chinese: P-COLD text must be machine-translated zh->en by the pinned MT model
+    (named by amendment before the run). fit() refuses CJK text.
+  llm:   # "LLM zero-shot (local sensor model, fixed versioned prompt)" / "LLM few-shot (k=5 per class ..., fixed seed)"
+    prompts: {zero_shot: "h1_zero_shot/v1", few_shot: "h1_few_shot/v1"}
+    k_per_class: 5
+    example_source: "training data as-is (P-COLD examples may be Chinese; the model reads them directly)"
+    max_input_chars: 4000            # the event text is cut here (head kept); recorded per call
+    max_example_chars: 400           # each few-shot example is cut here, so 35 examples fit num_ctx
+    options: {temperature: 0.0, seed: 42, num_ctx: 8192}
+    abstain_label: ABSTAIN           # unparseable / invalid replies are scored as wrong, never dropped
+
+single_llm_card:   # H5 / H6a / H6c comparator "single LLM (sensor model, no retrieval)"
+  prompt: "single_llm_card/v1"
+  jurisdiction: UAE
+  max_input_chars: 4000
+  options: {temperature: 0.0, seed: 42, num_ctx: 8192}
+  band_mid: "geometric mean of low and high (the d metric's severity term is a log ratio)"
+
+H2:   # "unconditional GPD (classical LDA)", "GAM-GPD (xi constant, log sigma smooth in covariates)"
+  threshold_quantile: 0.90
+  sensitivity_quantiles: [0.85, 0.95]
+  min_exceedances: 50
+  cpi: {series: CPIAUCSL, base: "2025-12"}
+  gam:
+    numeric_spline: {n_knots: 5, degree: 3}     # cubic B-spline per numeric covariate, knots at quantiles
+    ridge_lambda: 1.0                           # L2 on the log-sigma coefficients (not the intercept)
+  not_yet_built: "gradient-boosted GPD (Velthoen et al. 2023, gbex) - before any DL-2 run"
+
+H3:   # "homogeneous Poisson", "non-homogeneous Poisson (log-linear in monthly z(t))"
+  ties: "batch: same-day events of one regulator collapse to one event with mark = count (primary)"
+  sensitivity_ties: "uniform jitter within the day, seed 42"
+  nhpp: {ridge_lambda: 0.1, standardise_covariates: true}
+
+H4:   # "UAE-only (Laplace alpha = 1)", "US un-weighted mix", and the reweighted method itself
+  laplace_alpha: 1.0
+  weight_cap: 10.0

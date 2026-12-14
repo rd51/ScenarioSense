@@ -1,0 +1,32 @@
+# Failure-path codes v1 - the controlled vocabulary for gold `failure_paths` and for scenario-card failure paths.
+# Drafted 14 Dec 2026 for TEAM REVIEW, before any annotation or card generation. H5 completeness = recall of the
+# gold failure-path SET, which is only computable if annotators and cards use the same codes.
+#
+# A failure path = HOW the institution failed (the mechanism the regulator found), not the sanction.
+# Multi-label: tag every path the regulator's own document establishes; do not tag what is merely alleged in passing.
+# Changes after annotation starts need a new version (failure_paths_v2.yaml) and an amendment note.
+
+version: 1
+status: draft_pending_team_review
+codes:
+  FP01: {name: "AML/CFT programme and governance", definition: "No or inadequate AML/CFT risk assessment, policies, MLRO/compliance officer role, or training."}
+  FP02: {name: "Customer due diligence (KYC/CDD/EDD)", definition: "Customers or beneficial owners not identified or verified; enhanced due diligence not applied to higher-risk customers or PEPs."}
+  FP03: {name: "Transaction monitoring and suspicious-activity reporting", definition: "Unusual transactions not monitored, escalated or reported (STR/SAR) on time."}
+  FP04: {name: "Sanctions / targeted financial sanctions screening", definition: "Customers or payments not screened, or matches not frozen or reported."}
+  FP05: {name: "Unlicensed or unauthorised activity; licence-condition breach", definition: "Carrying on a regulated activity without the licence, or outside its scope or conditions."}
+  FP06: {name: "Board and senior-management oversight", definition: "Board or senior management failed to oversee, challenge or act on known weaknesses."}
+  FP07: {name: "Systems and controls / compliance function", definition: "Inadequate internal controls, compliance monitoring or three-lines-of-defence arrangements (not covered by a more specific code)."}
+  FP08: {name: "Regulatory reporting and notification", definition: "Reports or notifications to the regulator late, inaccurate or missing."}
+  FP09: {name: "Record-keeping and data integrity", definition: "Required records not kept, incomplete or unreliable."}
+  FP10: {name: "Mis-selling, suitability and disclosure", definition: "Unsuitable products sold, or material information to clients missing or misleading."}
+  FP11: {name: "Client money and asset safeguarding", definition: "Client money or assets not segregated, reconciled or protected."}
+  FP12: {name: "Market abuse and misleading statements", definition: "Insider dealing, market manipulation, or false or misleading statements to the market or investors."}
+  FP13: {name: "Internal fraud and employee misconduct", definition: "Dishonest or unauthorised acts by staff, directors or approved persons."}
+  FP14: {name: "External fraud", definition: "Losses or breaches caused by third-party fraud, scams or impersonation."}
+  FP15: {name: "IT, cyber and system failure", definition: "System outage, cyber incident, or weak information security."}
+  FP16: {name: "Third-party and outsourcing", definition: "Failure to manage an outsourced provider or other third party."}
+  FP17: {name: "Fitness, propriety and conflicts of interest", definition: "Unfit persons in controlled functions, or conflicts of interest not managed."}
+  FP18: {name: "Consumer protection and complaints handling", definition: "Unfair treatment of customers, fees or complaints handling."}
+  FP19: {name: "Prudential requirements", definition: "Capital, liquidity or other prudential requirements breached."}
+  FP20: {name: "Misleading or obstructing the regulator", definition: "False information given to the regulator, or failure to cooperate with it."}
+  FP99: {name: "Other", definition: "A failure no code above describes; describe it in the notes column."}

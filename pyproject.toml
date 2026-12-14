@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scenariosense"
+version = "0.1.0"
+description = "ScenarioSense UAE - evidence-grounded, scenario-based operational-risk decision support (research prototype)."
+readme = "README.md"
+requires-python = ">=3.11"
+# Phase 1 (data layer, GCC profiles, pre-registration) needs only these.
+dependencies = [
+  "numpy>=1.26,<2.3",
+  "pandas>=2.1",
+  "pyarrow>=14",
+  "openpyxl>=3.1",
+  "pydantic>=2.6",
+  "pydantic-settings>=2.2",
+  "python-dotenv>=1.0",
+  "PyYAML>=6.0",
+  "requests>=2.31",
+  "beautifulsoup4>=4.12",
+  "lxml>=5.0",
+  "mlflow>=2.12",
+  "scikit-learn>=1.4",
+]
+
+[project.optional-dependencies]
+# Later phases - install only when that layer is built.
+pdf = ["pymupdf>=1.24", "rapidocr-onnxruntime>=1.4", "pdfplumber>=0.10", "playwright>=1.40"]
+baselines = ["scipy>=1.11", "statsmodels>=0.14"]
+dl = ["torch>=2.2", "transformers>=4.40", "sentencepiece>=0.2", "accelerate>=0.30"]
+rag = ["sentence-transformers>=2.6", "chromadb>=0.5"]
+agents = ["langgraph>=0.2", "langchain-core>=0.2"]
+serve = ["fastapi>=0.110", "uvicorn>=0.29", "duckdb>=0.10", "gradio>=4.0"]
+dev = ["pytest>=8", "ruff>=0.4", "pathspec>=0.12"]
+
+[project.scripts]
+scenariosense = "scenariosense.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+scenariosense = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"

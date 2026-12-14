@@ -1,0 +1,24 @@
+# Oman - Tier C (Declared) candidate. Ratings provisional. Source: team lead sheet (9 Dec 2026).
+code: OMN
+name: Oman
+country_iso3: OMN
+overlays: [CBO]
+exposure:
+  institution_type_mix: {status: not_collected, value: null}
+  asset_concentration: {status: not_collected, value: null}
+regulatory:
+  regulators: [CBO]
+  article_index:
+    instrument: "CBO Circular BM 955 Guidelines on Risk Management Systems; BM 1114 Basel III regulatory capital; BCM Framework circular"
+    status_of_instrument: "BM 955 covers credit, market and operational risk; BCM circular number and date unconfirmed - needs check"
+    n_articles: null
+    articles: []
+    source: "CBO Booklet of Circulars (team lead sheet)"
+  critical_operations: {status: not_collected, value: null}
+  reporting_tiers: {status: not_collected, value: null}
+  data_residency: {status: not_collected, value: null}
+evidence:
+  precedent_regulators: []
+  note: "No enforcement events collected."
+readiness: {exposure: None, regulatory: Partial, evidence: None, provisional: true, basis: "Readiness matrix (Technical Specification §1A.3) - provisional"}
+open_items: ["Find the BCM Framework circular number and issue date on the CBO site"]

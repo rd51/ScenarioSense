@@ -1,0 +1,32 @@
+# US penalty-amount pass (S1): recover civil-penalty amounts for SEC, FinCEN and CFPB actions, which the event
+# table holds without amounts (prereg H2 data: "US monetary penalties (OCC CMP, FRB CMP, FinCEN and SEC amounts
+# once parsed)"). Written 14 Dec 2026 BEFORE any document was fetched or any amount extracted.
+
+version: 1
+written_on: 2026-12-14
+
+sources:
+  FinCEN: {index: data/raw/fincen_enforcement.csv, url_column: document_url, kind: pdf,
+           user_agent: generic, min_interval_s: 2.0}
+  CFPB:   {index: data/raw/cfpb_enforcement_actions.csv, url_column: url, kind: html,
+           user_agent: generic, min_interval_s: 2.0}
+  SEC:    {index: data/raw/sec_litigation_releases.csv, url_column: release_url, kind: html,
+           user_agent: sec_fair_access, min_interval_s: 0.125,
+           note: "the SEC User-Agent carries SEC_CONTACT_NAME + SEC_CONTACT_EMAIL, so this fetch is run by the user"}
+
+what_counts: >-
+  A civil (money / monetary) penalty imposed or agreed in this action, stated as a dollar figure in the same sentence
+  as the penalty words. Disgorgement, restitution, redress and interest are NOT penalties: they are recorded in
+  `other_amounts` but never used as severity.
+
+amount_rule:
+  single: "exactly one distinct penalty figure in the document -> that figure"
+  total: "several distinct figures where the largest equals the sum of the others -> the largest (flag total_of_components)"
+  otherwise: "no amount; flag multiple_penalty_amounts for review (per-defendant penalties are not summed)"
+  excluded_context: "60 characters before the figure contain: up to | maximum | not to exceed | per day | per violation | credit | suspend | waive | offset | would"
+  min_plausible_usd: 100
+
+hand_check:
+  sample: "20 documents with an extracted amount per regulator, numpy default_rng(seed=42)"
+  metric: "precision = share whose amount matches the penalty the quoted sentence imposes, read by a person"
+  report: reports/us_amounts_handcheck.md

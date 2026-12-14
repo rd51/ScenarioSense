@@ -1,0 +1,24 @@
+# Bahrain - Tier B (Deploy-only) candidate. Ratings provisional. Source: team lead sheet (9 Dec 2026).
+code: BHR
+name: Bahrain
+country_iso3: BHR
+overlays: [CBB]
+exposure:
+  institution_type_mix: {status: not_collected, value: null}
+  asset_concentration: {status: not_collected, value: null}
+regulatory:
+  regulators: [CBB]
+  article_index:
+    instrument: "CBB Rulebook Module OM - Operational Risk Management (Vol. 1 Conventional, Vol. 2 Islamic)"
+    status_of_instrument: "CBB Directive under Art. 38 of the CBB and Financial Institutions Law 2006; module restructured Dec 2019"
+    n_articles: null
+    articles: []
+    source: "CBB regulator page (team lead sheet)"
+    note: "Rulebook-module structure (OM-x.x), not numbered articles."
+  critical_operations: {status: not_collected, value: null}
+  reporting_tiers: {status: not_collected, value: null}
+  data_residency: {status: not_collected, value: null}
+evidence:
+  precedent_regulators: []
+  note: "No enforcement events collected."
+readiness: {exposure: Partial, regulatory: Full, evidence: None, provisional: true, basis: "Readiness matrix (Technical Specification §1A.3) - provisional"}

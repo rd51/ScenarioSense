@@ -1,0 +1,53 @@
+# UAE decision-document pass (S1): recover conduct text and penalty amounts from the regulators' own documents.
+# Written 14 Dec 2026 BEFORE the pilot was run, so the go/no-go cannot be tuned to the result.
+#
+# Why: 91% of enforcement rows name the party and the action but not the conduct, so gold labels (Basel L1,
+# failure paths, C 1/2026 articles) cannot be read from them; and only 13 of 245 UAE actions carry an amount.
+# Origin of the go/no-go: ScenarioSense_Data_Requirements_and_API_Keys.pdf §12.5 (approved 1 Dec 2026):
+# "extract amounts from about 20 DFSA and VARA PDFs. If at least half yield an amount, expect a larger UAE test
+# set; if not, present the UAE part as a precedent library plus a small-sample check. The 50% threshold is a
+# judgement."
+
+version: 1
+written_on: 2026-12-14
+
+politeness: {min_interval_s: 2.0, user_agent: "ScenarioSense-UAE/0.1 (academic research prototype; non-commercial)"}
+
+sources:
+  DFSA:
+    index: data/raw/dfsa_regulatory_actions.csv      # document_url already points at each notice PDF (S3)
+    url_column: document_url
+  CBUAE:
+    index_page: https://centralbank.ae/en/our-operations/enforcement/
+    note: >-
+      Re-index from the enforcement page: each 'Press Release' card holds its own title, date and PDF link, so the
+      link is taken from the same card (the 26 Nov scraper paired PDFs to rows by position, which mis-linked them).
+  VARA:
+    note: >-
+      Not in the pilot: the scraped VARA rows link no documents (the enforcement page is a table). VARA was named in
+      the 1 Dec plan; this is a deviation, reported.
+
+pilot:
+  regulator: DFSA
+  n_documents: 20
+  sampling: "simple random sample of distinct document_url values, numpy default_rng(seed=42)"
+  primary_metric: "amount yield = share of the 20 documents from which an imposed monetary amount is extracted"
+  go_rule: "GO (extract all UAE documents and expect a larger UAE amount set) if amount yield >= 0.50; otherwise NO-GO"
+  secondary_metrics:
+    - "amount yield among documents whose DFSA category is a fine-type action (Decision Notice, Administrative Fine, Consent Order, Enforceable Undertaking with a payment)"
+    - "text yield = share of documents with >= 500 extracted characters (conduct text recovered)"
+    - "extraction precision: every extracted amount is hand-checked against its quoted operative sentence"
+  note: >-
+    A notice that imposes no money (licence withdrawal, censure, restriction) correctly yields no amount; it still
+    counts in the primary denominator, as the 1 Dec rule was written over documents, not over fines.
+
+extraction:
+  amount_rule: >-
+    The imposed amount is the one in the operative sentence ('decided to impose ... a financial penalty / fine of
+    USD X', 'agreed to pay ... USD X', CBUAE 'financial sanction/penalty of AED X'). Figures inside the
+    penalty-calculation steps are ignored; a 'would have imposed ... USD Y' figure is stored separately as the
+    pre-settlement-discount amount. Every extracted amount stores the sentence it came from (evidence).
+  cbuae_check: "for the 13 CBUAE actions whose title states an amount, the amount extracted from the PDF must equal the title amount"
+  outputs:
+    documents: data/raw/documents/<regulator>/<sha1(url)[:16]>.pdf (as downloaded; index in _index.csv)
+    table: data/processed/uae_documents.parquet (text, amount, currency, pre-discount amount, evidence, rule, source_url)

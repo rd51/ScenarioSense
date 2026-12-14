@@ -1,0 +1,51 @@
+# Secrets - never commit
+.env
+secrets/*
+!secrets/README.md
+*.key
+*.pem
+
+# Data - never commit raw/processed data or weights
+data/raw/
+data/processed/
+data/synthetic/*
+!data/synthetic/README.md
+data/external/pcold/*
+!data/external/pcold/PROVENANCE.md
+*.parquet
+*.duckdb
+*.pt
+*.pth
+*.bin
+*.safetensors
+
+# Experiment tracking / logs / caches
+mlruns/
+mlartifacts/
+logs/
+.chroma/
+.cache/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Env / build
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# downloaded MT model weights (pinned revision; re-downloadable)
+data/external/mt/

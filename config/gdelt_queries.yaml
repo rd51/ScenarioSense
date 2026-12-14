@@ -1,0 +1,37 @@
+# GDELT DOC 2.0 queries for the News & Early Warning sensor (S1 -> S4 agent 4). Fixed and versioned: changing a
+# query changes the signal, so edit only by bumping `version` (and, after pre-registration approval, by amendment).
+#
+# What GDELT is used for (CLAUDE.md §5, spec §1.1): discovering candidate events and coverage spikes - "candidate
+# signals with confidence, never confirmed amounts". No number on a scenario card comes from news.
+#
+# API facts (https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/, read 2026-12-12): the DOC API searches a
+# rolling window of the last 3 months; STARTDATETIME/ENDDATETIME must fall inside it; ArticleList returns at most
+# 250 records; timelinevolraw returns raw article counts plus a "norm" (all articles monitored). The server answers
+# HTTP 429 with "Please limit requests to one every 5 seconds" (observed 2026-12-12).
+#
+# Consequence: one run captures only the last 3 months. History accumulates only by re-running at least every
+# 3 months (each run's responses are kept in data/raw/news/gdelt/). Longer history (Kind-2 backtests) would need
+# GDELT's bulk Events/GKG files or an arrangement with GDELT - not collected in v1.
+
+version: 1
+checked_on: 2026-12-12
+window: 3m                      # the API maximum
+source_country: unitedarabemirates   # GDELT's name form for the sourcecountry operator (UAE-based outlets)
+max_records: 250
+
+queries:
+  - id: uae_aml_sanctions
+    basel_l1_hint: "CPBP / external fraud (AML, sanctions)"
+    query: '(bank OR "exchange house" OR crypto) ("money laundering" OR sanctions OR "terrorist financing")'
+  - id: uae_fraud
+    basel_l1_hint: "External / internal fraud"
+    query: '(bank OR "exchange house" OR insurer) (fraud OR scam OR embezzlement)'
+  - id: uae_cyber_outage
+    basel_l1_hint: "BDSF (systems failures) / external fraud (cyber)"
+    query: '(bank OR payment OR exchange) (cyberattack OR "data breach" OR ransomware OR outage)'
+  - id: uae_regulator_action
+    basel_l1_hint: "any - regulator enforcement coverage"
+    query: '(CBUAE OR "Central Bank of the UAE" OR DFSA OR VARA) (fine OR penalty OR sanction OR suspended)'
+  - id: uae_virtual_assets
+    basel_l1_hint: "CPBP / external fraud (virtual assets)"
+    query: '("virtual asset" OR crypto OR stablecoin) (fine OR breach OR hack OR fraud)'

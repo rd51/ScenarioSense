@@ -1,0 +1,103 @@
+# UAE - the reference (Tier A candidate) jurisdiction profile.
+# Nine fields in three parts (CLAUDE.md §8). can_validate and tier are DERIVED by
+# `python -m scenariosense gcc` from data/processed/events.parquet and LLM_TRAINING_CUTOFF - never set here.
+#
+# Article titles and the clauses cited below were read from the primary text on the CBUAE Rulebook on 13 Dec 2026
+# (https://rulebook.centralbank.ae/en/rulebook/operational-risk-management-regulation). That reading resolved the
+# earlier blockers: Art. 5 = Role of Senior Management; Art. 7 = Internal Control System (not "Testing of the
+# Control Environment"); Art. 17 = Enforcement & Sanctions (not data residency); data residency is Art. 8.9 only.
+# The Rulebook says the Official Gazette prevails; the Rulebook text is what was read.
+
+code: UAE
+name: United Arab Emirates
+country_iso3: ARE
+overlays: [CBUAE, DFSA (DIFC), FSRA (ADGM), VARA (Dubai)]
+
+exposure:
+  institution_type_mix:
+    status: derived
+    value:
+      derive_from: {regulators: [CBUAE], field: entity_type, only_enforcement: true}
+      documented: {exchange_house: 25, insurance: 12, bank: 9}
+    source: "Technical Specification §1A.1 (9 Dec 2026); counts = scraper entity_type labels on the CBUAE page"
+    note: "Feeds S1 covariate-shift reweighting. The data card reconciles documented vs re-derived counts."
+  asset_concentration:
+    status: not_collected
+    value: null
+    source: "candidate sources: S&P Global MEA 30 largest banks 2026 (r17); First Bank Ratings top-100 MENA (r18)"
+    note: "Spec says 'top-tier share of GCC banking assets' - qualitative; no figure has been sourced yet."
+
+regulatory:
+  regulators: [CBUAE, DFSA, FSRA, VARA]
+  article_index:
+    instrument: "CBUAE Operational Risk Management Regulation, C 1/2026"
+    status_of_instrument: >-
+      In force; Rulebook header: effective 14/9/2026. Art. 20.1: published in the Official Gazette in Arabic and
+      English, effective one month from publication. Art. 19.1 cancels Circular 163/2018 (the 'Operational Risk
+      Regulation' and 'Operational Risk Standards' of 29 Aug 2018). Issue date 3 Feb 2026 and Notice
+      CBUAE/BIS-RD/2026/4047 (24 Jul 2026) are from secondary sources, not the Rulebook page.
+    n_articles: 20
+    annexes: ["Annex 1 - Examples of tools used for identifying and assessing Operational Risk"]
+    verified_against_primary_text: true
+    source: "CBUAE Rulebook, primary text, read 13 Dec 2026: https://rulebook.centralbank.ae/en/rulebook/operational-risk-management-regulation"
+    note: >-
+      Enforcement actions dated before 14 Sep 2026 were taken under the previous regime (Circular 163/2018 etc.).
+      Mapping them to C 1/2026 articles means 'which current article would govern this failure', not
+      'which article was breached'. Art. 17 (Enforcement & Sanctions) is the power under which CBUAE imposes the
+      penalties in the event table; it is not a failure-path article.
+    articles:
+      - {id: "1",  title: "Definitions", status: confirmed, sub_clauses: {"1.17": "Master System of Record (definition)", "1.19": "Operational Risk: Basel definition; includes legal risk, excludes strategic and reputational risk"}}
+      - {id: "2",  title: "Operational Risk Management Framework", status: confirmed, sub_clauses: {"2.5.5": "thresholds / Risk Limits, incl. what is a material operational loss", "2.6": "internal and external fraud"}}
+      - {id: "3",  title: "Operational Resilience", status: confirmed, sub_clauses: {"3.4": "identify and map Critical Operations and the assets that deliver them", "3.5": "minimum Critical Operations: payments, financial records, solvency and liquidity, any deemed by CBUAE"}}
+      - {id: "4",  title: "Role of the Board of Directors", status: confirmed, sub_clauses: {"4.2.2": "tolerance for disruption under severe but plausible scenarios"}}
+      - {id: "5",  title: "Role of Senior Management", status: confirmed, sub_clauses: {"5.6": "annual 'report on internal control' to the Board and the Central Bank"}}
+      - {id: "6",  title: "Operational Risk Management Function", status: confirmed}
+      - {id: "7",  title: "Internal Control System", status: confirmed, sub_clauses: {"7.13": "periodic operational-risk stress tests, e.g. penetration testing", "7.14": "independent third-party penetration testing at least for Critical Functions; results to the Board"}}
+      - {id: "8",  title: "ICT and Cybersecurity Management", status: confirmed, sub_clauses: {"8.9": "Master System of Record continuously maintained and stored within the UAE, incl. when outsourced; foreign branches may keep an up-to-date copy in the UAE with CBUAE approval"}}
+      - {id: "9",  title: "Incident Management", status: confirmed}
+      - {id: "10", title: "Risk Data and Systems", status: confirmed}
+      - {id: "11", title: "Business Continuity Planning", status: confirmed, sub_clauses: {"11.10": "BCP/DR plans reviewed and tested regularly", "11.11": "BCP/DR exercises under severe but plausible scenarios"}}
+      - {id: "12", title: "Change Management and Changes in Operations", status: confirmed}
+      - {id: "13", title: "Third Party Risk Management", status: confirmed}
+      - {id: "14", title: "Shari'ah Non-Compliance Risk", status: confirmed}
+      - {id: "15", title: "Notification and Reporting Requirements", status: confirmed, sub_clauses: {"15.2": "events affecting Critical Operations: notify within 4 h (15.2.1); summary report within 24 h (15.2.2); notify on return to normal (15.2.3)", "15.3": "high-risk Incident: notify within 72 h"}}
+      - {id: "16", title: "Disclosure Requirements", status: confirmed}
+      - {id: "17", title: "Enforcement & Sanctions", status: confirmed, sub_clauses: {"17.1": "breach of the regulation or accompanying Standards may lead to supervisory action and sanctions", "17.2": "sanctions may include removing or restricting Senior Management/Board powers, interim management, fines, barring individuals"}}
+      - {id: "18", title: "Interpretation of Regulation", status: confirmed}
+      - {id: "19", title: "Cancellation of Previous Notices", status: confirmed, sub_clauses: {"19.1": "cancels Circular 163/2018 and the Operational Risk Regulation and Standards of 29 Aug 2018"}}
+      - {id: "20", title: "Publication & Effective Date", status: confirmed, sub_clauses: {"20.1": "Official Gazette, Arabic and English; effective one month after publication"}}
+  critical_operations:
+    status: confirmed
+    value: {articles: ["3.4", "3.5"], minimum: [payments and time-critical services, financial records, solvency and liquidity, any operation deemed critical by CBUAE]}
+    source: "CBUAE Rulebook C 1/2026, Art. 3.4-3.5, read 13 Dec 2026"
+  reporting_tiers:
+    status: confirmed
+    value: {tiers: [{hours: 4, article: "15.2.1", what: "notify events affecting Critical Operations"}, {hours: 24, article: "15.2.2", what: "summary report"}, {hours: 72, article: "15.3", what: "notify any high-risk Incident"}]}
+    source: "CBUAE Rulebook C 1/2026, Art. 15.2-15.3, read 13 Dec 2026"
+    note: "Earlier project documents cite all three tiers as Art. 15.2; the 72-hour tier is Art. 15.3 and applies to high-risk Incidents."
+  data_residency:
+    status: confirmed
+    value: {article: "8.9", rule: "Master System of Record continuously maintained and stored within the UAE, including in the case of Outsourcing; foreign branches may keep an up-to-date copy in the UAE subject to CBUAE approval", definition: "1.17"}
+    source: "CBUAE Rulebook C 1/2026, Art. 1.17 and 8.9, read 13 Dec 2026"
+    note: "Resolved 13 Dec 2026: the rule appears only in Art. 8.9 (defined in 1.17). Art. 17 is Enforcement & Sanctions; no clause of Art. 17 concerns data residency."
+
+evidence:
+  precedent_regulators: [CBUAE, DFSA, VARA]
+  documented_precedent_count: 254
+  documented_monetary_amounts: 95   # 14 Dec 2026: 13 CBUAE title amounts + 82 from the regulators' own documents
+                                    # (14 CBUAE press releases, 68 DFSA notices); see reports/document_pass_2026-12-14.md
+  note: "FSRA (ADGM) enforcement notices are not collected yet. UAE events are retrieval precedents (L1) and test-only (L3): they never train a severity tail."
+
+readiness:
+  exposure: Full
+  regulatory: Full
+  evidence: Full
+  provisional: false
+  basis: "Data-backed: UAE regulator actions in events.parquet; dedicated article-structured op-risk regulation in force, all 20 article titles verified against the Rulebook text (13 Dec 2026)."
+
+open_items:
+  - "Confirm the issue date (3 Feb 2026) and Notice CBUAE/BIS-RD/2026/4047 against a primary source (Official Gazette / CBUAE notice); only secondary sources so far"
+  - "Check whether CBUAE has issued the 'accompanying Standards' referred to in Art. 17.1"
+  - "DFSA CP 170 (operational resilience) - consulted Mar-May 2026, final rules not yet in force (secondary source only)"
+  - "Collect ADGM FSRA enforcement notices"
+  - "Source an asset_concentration figure"

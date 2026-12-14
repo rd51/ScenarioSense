@@ -1,0 +1,15 @@
+# Manual resolutions of source conflicts. Each entry names the row by its source URL, what was in conflict, the value
+# kept, and the evidence, so the decision is reviewable. The build applies these and replaces the conflict flag with a
+# 'resolved' flag; it never changes a value without an entry here.
+
+version: 1
+resolutions:
+  - source_url: https://centralbank.ae/media/gskiulwt/cbuae-imposes-a-financial-penalty-of-aed-200-000-000-on-a-branch-of-a-foreign-bank-licensed-in-the-uae-en.pdf
+    conflict: "date_conflict:document_says_30_October_2016"
+    kept: "action_date 2026-10-30 (the CBUAE enforcement page's date); the body's '30 October 2016' is a typo"
+    flag: "document_date_typo_resolved(body_says_2016;kept_2026-10-30)"
+    evidence:
+      - "PDF creation timestamp 2026-10-30T14:51+04:00 (document metadata, read 14 Dec 2026)"
+      - "the penalty is imposed under the 'Federal Decree Law Regarding the Central Bank and Organisation of Financial Institutions and Activities' (Decree Law No. 14 of 2018), which did not exist in 2016"
+      - "the amounts use the UAE dirham symbol introduced in 2025, which drops out of the PDF text layer exactly as in the other 2025-2026 CBUAE releases"
+    resolved_on: 2026-12-14

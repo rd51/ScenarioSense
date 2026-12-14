@@ -1,0 +1,27 @@
+# Saudi Arabia - Tier B (Deploy-only) candidate. ALL ratings provisional (regulator-landscape assessment,
+# not data-verified). Source: team lead sheet "GCC Operational Risk - Verified Regulatory Sources" (9 Dec 2026).
+code: SAU
+name: Saudi Arabia
+country_iso3: SAU
+overlays: [SAMA]
+exposure:
+  institution_type_mix: {status: not_collected, value: null}
+  asset_concentration: {status: not_collected, value: null}
+regulatory:
+  regulators: [SAMA]
+  article_index:
+    instrument: "SAMA Minimum Capital Requirements for Operational Risk; Pillar 3 templates OR1-OR3"
+    status_of_instrument: "Basel III revised standardised approach (BIC + ILM); no standalone resilience regime (BCM and Cybersecurity frameworks)"
+    n_articles: null
+    articles: []
+    source: "SAMA regulator page (per team lead sheet)"
+    note: "No dedicated article-structured op-risk regulation; an article index cannot be assumed."
+  critical_operations: {status: not_collected, value: null}
+  reporting_tiers: {status: not_collected, value: null}
+  data_residency: {status: not_collected, value: null}
+evidence:
+  precedent_regulators: []
+  note: "Pillar 3 requires disclosure of op-risk losses above SAR 446,000 (aggregate, not event-level) - per team lead sheet; verify against SAMA primary text. No enforcement events collected."
+readiness: {exposure: Partial, regulatory: Partial, evidence: Partial, provisional: true, basis: "Readiness matrix (Technical Specification §1A.3) - provisional"}
+open_items:
+  - "Check whether Saudi banks' published OR1 tables give usable annual operational-loss series"
