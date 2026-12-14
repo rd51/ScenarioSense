@@ -92,6 +92,8 @@ data run. Individual steps:
 | `check-models` | LLM training-cutoff registry (`config/llm_models.yaml`) and the startup gate for `LOCAL_LLM_MODEL` / `DEVILS_ADVOCATE_MODEL` |
 | `dl1 download \| info \| train [--limit N --epochs E --smoke --no-mlflow]` | DL-1 XLM-R classifier (see below) |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
+| `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
+| `schedule run \| due \| status [--only JOB]` | S6 live-data jobs (for cron / Task Scheduler) |
 | `audit verify \| anchor \| trace SUBJECT \| lineage HASH [--log NAME]` | S5 hash-chained audit log (see below) |
 | `card EVENT_ID [--as-of D --dl1 RUN_DIR]` | S3 evidence-gated scenario card for one event |
 | `phase1 [--collect]` | the full pipeline; `--collect` also runs fed/occ/fdic/cfpb first |
@@ -351,6 +353,43 @@ Every layer appends to a **hash-chained JSONL log** in `artifacts/audit/<name>.j
 .\.venv\Scripts\python.exe -m scenariosense audit lineage <hash-prefix>
 .\.venv\Scripts\python.exe -m scenariosense audit anchor "before H5 run"
 ```
+
+## S6 serving: API, committee cockpit, live-data scheduler (`serving/`, `config/serving.yaml`)
+
+**API** — FastAPI, local only (`127.0.0.1:8765`). There is no authentication layer yet.
+
+- It computes everything per request and serves **no stored numbers**.
+  - `/events` serves source records through read-only DuckDB views, each row with its `source_url`. Synthetic rows
+    are never served. Amounts are labelled as published penalties (a loss proxy).
+  - `/retrieve` and `/gate` run retrieval and the evidence gate live.
+  - `/cards` generates an evidence-gated card now and writes its audit trail. It handles one card at a time, because
+    the CPU and memory are the limit.
+- **The committee decides, not the system.** `/committee/decisions` records the human committee's decision against
+  a card's audit record, in its own hash-chained log. Use a committee or role name, not personal names.
+- **No autonomy.** Orbit 3 is refused at start-up.
+
+**Cockpit** — Gradio at `127.0.0.1:7860`. It is a thin client of the API with four tabs: Events, Scenario card
+(including what the evidence gate rejected), Committee decision, and Audit.
+
+**Scheduler** — run it from cron or Task Scheduler.
+- `schedule run` executes whichever jobs are due: GDELT daily, macro weekly, then the event rebuild.
+- It records each outcome in the `scheduler` audit log.
+- Dependent jobs are skipped when a prerequisite fails.
+- Overlapping runs are refused.
+- **The SEC collector is never scheduled**, because it sends your contact email to sec.gov.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense serve api
+.\.venv\Scripts\python.exe -m scenariosense serve cockpit
+.\.venv\Scripts\python.exe -m scenariosense schedule due
+schtasks /Create /TN ScenarioSenseLive /SC HOURLY /TR "\"D:\path\to\prototype\.venv\Scripts\python.exe\" -m scenariosense schedule run"
+```
+
+On Linux or macOS the hourly cron line is
+`0 * * * * cd /path/to/prototype && .venv/bin/python -m scenariosense schedule run`.
+The `schtasks` command must run from the prototype folder, because the task starts there.
+
+**Not built.** Docker, which the spec lists as optional.
 
 ## Open blockers (CLAUDE.md §11)
 

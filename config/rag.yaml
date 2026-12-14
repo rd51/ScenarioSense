@@ -12,7 +12,7 @@ embedding:
           sentence_bert_config.json, special_tokens_map.json, tokenizer.json, tokenizer_config.json, vocab.txt]
   normalize: true                                   # cosine similarity = dot product
   batch_size: 64
-  threads: 2                                        # shared build machine; affects speed only
+  threads: 4                                        # shared build machine; affects speed only
   max_seq_length: 256                               # word pieces; chunks are sized to fit
   note: "English model. Arabic text in CBUAE releases is not embedded meaningfully (the lexical channel still matches it)."
 

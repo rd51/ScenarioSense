@@ -244,6 +244,36 @@ def cmd_audit(a) -> int:
     return 0
 
 
+def cmd_serve(a) -> int:
+    """S6: the API (FastAPI, local only) or the committee cockpit (Gradio, a client of the API)."""
+    from .serving.store import load_config
+
+    cfg = load_config()["api"]
+    if a.what == "api":
+        import uvicorn
+
+        from .serving.app import create_app
+
+        uvicorn.run(create_app(), host=cfg["host"], port=a.port or cfg["port"], log_level="info")
+    else:
+        from .serving.cockpit import launch
+
+        launch(api_base=a.api, port=a.port or 7860)
+    return 0
+
+
+def cmd_schedule(a) -> int:
+    from .serving.scheduler import Scheduler
+
+    sch = Scheduler()
+    if a.action == "status":
+        _print({"due_now": sch.due(), "state": sch.state()})
+        return 0
+    res = sch.run(dry_run=a.action == "due", only=a.only or None)
+    _print(res or {"due": "nothing"})
+    return 0 if all(r["status"] != "failed" for r in res) else 1
+
+
 def cmd_amounts(a) -> int:
     from .data import us_amounts as u
 
@@ -375,6 +405,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--exclude", default=None, help="event id being assessed (it and its document are excluded)")
     s.add_argument("--collection", action="append", choices=["uae_precedents", "us_precedents", "regulation"])
     s.set_defaults(fn=cmd_rag)
+    s = sub.add_parser("serve", help="S6: api (FastAPI on 127.0.0.1) | cockpit (Gradio committee UI)")
+    s.add_argument("what", choices=["api", "cockpit"])
+    s.add_argument("--port", type=int, default=None)
+    s.add_argument("--api", default=None, help="cockpit: API base URL (default from config/serving.yaml)")
+    s.set_defaults(fn=cmd_serve)
+    s = sub.add_parser("schedule", help="S6 live-data jobs: run (due jobs) | due (dry run) | status")
+    s.add_argument("action", choices=["run", "due", "status"])
+    s.add_argument("--only", action="append", help="run this job now regardless of its interval")
+    s.set_defaults(fn=cmd_schedule)
     s = sub.add_parser("audit", help="S5 hash-chained audit log: verify | anchor | trace SUBJECT | lineage HASH")
     s.add_argument("action", choices=["verify", "anchor", "trace", "lineage"])
     s.add_argument("arg", nargs="?", help="subject (trace), hash prefix (lineage) or note (anchor)")

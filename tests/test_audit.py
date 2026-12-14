@@ -93,10 +93,10 @@ def test_anchors_are_written_every_n_records(tmp_path):
 
 
 def test_secrets_are_redacted_by_key_and_by_value(log):
-    r = log.append("call", {"api_key": "abc", "headers": {"Authorization": "Bearer x"}, "max_tokens": 512,
+    r = log.append("call", {"api_key": "plain-secret-zq", "headers": {"Authorization": "Bearer x"}, "max_tokens": 512,
                             "note": f"url?key={FAKE_KEY}&x=1", "list": [FAKE_KEY]}, layer="S1", actor="t")
     text = log.path.read_text(encoding="utf-8")
-    assert FAKE_KEY not in text and "abc" not in text and "Bearer x" not in text
+    assert FAKE_KEY not in text and "plain-secret-zq" not in text and "Bearer x" not in text
     assert r["payload"]["api_key"] == "[REDACTED:api_key]" and r["payload"]["max_tokens"] == 512
     assert r["payload"]["note"] == "url?key=[REDACTED:FRED_API_KEY]&x=1"
     assert log.verify().ok
