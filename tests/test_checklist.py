@@ -94,3 +94,10 @@ def test_protocol_guard(tmp_path):
     cards = C.ChecklistBaseline(p).assess(real, df.assign(is_synthetic=False),
                                           {"S1": {"event_type": "CPBP", "source": "dl1"}})
     assert cards[0].frozen and cards[0].event_type_source == "dl1"
+
+
+def test_hash_ignores_line_endings(tmp_path):
+    p, _ = _fixture(tmp_path)
+    lock = C.freeze(p)
+    p.write_bytes(p.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))   # a CRLF checkout
+    assert C.verify(p)["matches"] and C.freeze(p) == lock

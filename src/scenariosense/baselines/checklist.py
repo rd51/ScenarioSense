@@ -47,7 +47,9 @@ def lock_path(path: Path) -> Path:
 
 
 def sha256(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    """SHA-256 of the file with line endings normalised to LF: the same checklist hashes the same on every
+    teammate's machine, whatever git's core.autocrlf does to the working copy."""
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def load(path: Path = CHECKLIST) -> dict:
