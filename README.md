@@ -201,6 +201,7 @@ against the pre-registration's wording.
 | H4 | UAE-only mix (Laplace 1), US unweighted; the reweighted method | Weights p_UAE/p_US per sector, capped at 10; effective sample size and within-sector JSD reported |
 | H1 | LLM zero-shot and few-shot (`llm_text.py`) | Prompts `h1_zero_shot/v1` and `h1_few_shot/v1`; k = 5 examples per class, seeded; unparseable replies are scored as wrong (`ABSTAIN`); few-shot examples found in the test set are refused |
 | H5, H6a, H6c | Single-LLM card (`single_llm.py`) | Prompt `single_llm_card/v1`; one call, no retrieval, no evidence gate. It gets the C 1/2026 article index, which the model's training data predates. Its band and rating come from the LLM and are labelled `baseline_single_llm`; article ids outside the confirmed index are moved to `invalid_articles`. `seed=` reruns feed the H6a stability metric |
+| H5, H6a | LLM + raw retrieval, no evidence gate (`raw_retrieval.py`) | Prompt `raw_retrieval_card/v1` = the single-LLM prompt plus the sources the S3 card is offered. It uses the same model, options, schema and parser as the single-LLM card, so the two differ only by retrieval. It uses the same retrieval code (`rag.card.retrieve`), `config/card.yaml` settings and time guard as the S3 card (precedents dated before the card date; the assessed event excluded), so it differs from ScenarioSense by the gate. Nothing is gated, and its band and rating come from the LLM, labelled `baseline_llm_raw_retrieval`. A citation diagnostic records which cited sources were actually offered, for the traceability annotators; it removes nothing |
 
 LLM calls go through `scenariosense.llm`:
 - `OllamaClient` refuses any model that `config/llm_models.yaml` does not allow, and any model whose cutoff is later than the pre-registered one.
@@ -211,7 +212,6 @@ LLM calls go through `scenariosense.llm`:
 - Tests use `ScriptedLLM`, so no network and no model are needed.
 
 **Not built yet:**
-- "LLM + raw retrieval, no evidence gate", which needs the RAG layer.
 - the expert checklist's CONTENT: the code is built (see below); the team has to write the entries.
 
 (The gbex H2 comparator is now in `baselines/tail.py`; the Kind-2 logistic baseline is in `models/kind2.py`.)

@@ -66,6 +66,29 @@ def failure_path_codes() -> dict[str, dict]:
     return yaml.safe_load(FP_YAML.read_text(encoding="utf-8"))["codes"]
 
 
+def retrieve(index, rcfg: dict, trigger: str, as_of=None, exclude_event_id: str | None = None) -> list[dict]:
+    """Precedents dated before `as_of` (UAE first, then US; the assessed event excluded) plus every regulation chunk.
+    Shared by the S3 card and the H5 "LLM + raw retrieval" comparator, so both are offered the same sources."""
+    q = trigger[: rcfg["query_chars"]]
+    rows = []
+    for coll, k in (("uae_precedents", rcfg["uae_precedents_k"]), ("us_precedents", rcfg["us_precedents_k"])):
+        for h in index.search(q, k=k, as_of=as_of, exclude_event_id=exclude_event_id, collections=[coll]):
+            rows.append({**h.as_dict()})
+    reg = index.chunks[index.chunks["collection"] == "regulation"]
+    rows += [{**row, "action_date": None, "score": None} for row in reg.to_dict("records")]
+    return rows
+
+
+def sources_text(rows: list[dict], max_chars: int) -> str:
+    out = []
+    for s in rows:
+        label = ("Regulation" if s["collection"] == "regulation" else
+                 f"{'UAE' if s['collection'] == 'uae_precedents' else 'US'} precedent | {s['regulator']} | "
+                 f"{str(s['action_date'])[:10]}")
+        out.append(f"[{s['chunk_id']}] {label}\n{str(s['text'])[:max_chars]}")
+    return "\n\n".join(out)
+
+
 class _WithTrigger:
     """The index plus the trigger text as source TRIGGER (always admissible: it is the event being assessed)."""
 
@@ -185,25 +208,10 @@ class ScenarioCardGenerator:
 
     # --- retrieval
     def sources(self, trigger: str, as_of=None, exclude_event_id: str | None = None) -> list[dict]:
-        r = self.cfg["retrieval"]
-        q = trigger[: r["query_chars"]]
-        rows = []
-        for coll, k in (("uae_precedents", r["uae_precedents_k"]), ("us_precedents", r["us_precedents_k"])):
-            for h in self.index.search(q, k=k, as_of=as_of, exclude_event_id=exclude_event_id, collections=[coll]):
-                rows.append({**h.as_dict()})
-        reg = self.index.chunks[self.index.chunks["collection"] == "regulation"]
-        rows += [{**row, "action_date": None, "score": None} for row in reg.to_dict("records")]
-        return rows
+        return retrieve(self.index, self.cfg["retrieval"], trigger, as_of, exclude_event_id)
 
     def _sources_text(self, rows: list[dict]) -> str:
-        cut = self.cfg["retrieval"]["source_max_chars"]
-        out = []
-        for s in rows:
-            label = ("Regulation" if s["collection"] == "regulation" else
-                     f"{'UAE' if s['collection'] == 'uae_precedents' else 'US'} precedent | {s['regulator']} | "
-                     f"{str(s['action_date'])[:10]}")
-            out.append(f"[{s['chunk_id']}] {label}\n{str(s['text'])[:cut]}")
-        return "\n\n".join(out)
+        return sources_text(rows, self.cfg["retrieval"]["source_max_chars"])
 
     # --- one card
     def assess(self, event_id: str, trigger: str, as_of=None, source_url: str = "", proto=None) -> tuple[ScenarioCard, LLMCall]:

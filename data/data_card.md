@@ -1,6 +1,6 @@
 # Data card - ScenarioSense UAE event table
 
-Generated 2026-12-14T16:23:55+00:00 by `scenariosense.data.data_card`
+Generated 2026-12-14T22:31:11+00:00 by `scenariosense.data.data_card`
 (build `normalise_v1`, weak labels `weak_keyword_v1`).
 `data/processed/events.parquet` SHA-256 `01b27465caf61d244fc28527872faea480c27aa7c2ce3656d71ed4d89de443ee` - 21,852 rows
 (21,211 enforcement actions). Every number below is computed from the files, not typed in.
@@ -58,7 +58,7 @@ It mostly reflects conduct and AML failures (Basel CPBP). Every result built on 
 | _index.csv | documents:fetch | 2026-12-14 | 138.0 | d297599c136e... |
 | _index.csv | documents:fetch | 2026-12-14 | 61.0 | a5c648a24b35... |
 | adgm_fsra_regulatory_actions.csv | collector:adgm_fsra_regulatory_actions | 2026-12-14 | 87.0 | 306f3c8f93a5... |
-| news_gdelt_events_daily.csv | collector:news_gdelt_events_daily | 2026-12-14 | 5543.0 | 4c86174ac477... |
+| news_gdelt_events_daily.csv | collector:news_gdelt_events_daily | 2026-12-15 | 29873.0 | f1aef4ae9cd0... |
 
 All US enforcement sources in scope are present (FRB, OCC, CFPB, FinCEN, SEC).
 SEC needs `SEC_CONTACT_EMAIL` (SEC fair-access policy) and is run deliberately by the user. The Google News
@@ -389,10 +389,11 @@ Every amount keeps its operative sentence (`evidence`) and its `rule`; cases a h
 |---|---|---|---|---|
 | CFPB | 386 | 152 | 18 | 1 |
 | FinCEN | 120 | 109 | 3 | 0 |
+| SEC | 12036 | 2678 | 763 | 4 |
 
-**P-COLD machine translation** (Helsinki-NLP/opus-mt-zh-en @ cf109095, pinned in prereg v1.5): 163 of 1299 items translated; run in progress (`translate pcold` resumes).
+**P-COLD machine translation** (Helsinki-NLP/opus-mt-zh-en @ cf109095, pinned in prereg v1.5): 728 of 1299 items translated; run in progress (`translate pcold` resumes).
 
-**GDELT 1.0 daily Events (bulk files, no key)** - GCC country-day aggregates by DATEADDED (no look-ahead): 2013-04-01 to 2015-10-17, 924 days, 5,543 rows, countries ARE, BHR, KWT, OMN, QAT, SAU. Candidate signals only, never a number on a card. The DOC 2.0 API still answers 429, so article-level history stays thin.
+**GDELT 1.0 daily Events (bulk files, no key)** - GCC country-day aggregates by DATEADDED (no look-ahead): 2013-04-01 to 2026-12-13, 4,979 days, 29,873 rows, countries ARE, BHR, KWT, OMN, QAT, SAU. Candidate signals only, never a number on a card. The DOC 2.0 API still answers 429, so article-level history stays thin.
 
 **Gold-labelling kit**: UAE queue 332 actions (DFSA 142, FSRA 87, CBUAE 57, VARA 46), 0 labelled so far; US dev queue 300 actions (60 per regulator, seed 42). Codes `config/annotation/failure_paths_v1.yaml`, guidelines `data/annotation/GUIDELINES.md` (both drafts pending team review); workflow `python -m scenariosense annotate export|import|check|agreement|finalise`.
 

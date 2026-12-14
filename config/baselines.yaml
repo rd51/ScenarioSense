@@ -33,6 +33,20 @@ single_llm_card:   # H5 / H6a / H6c comparator "single LLM (sensor model, no ret
   options: {temperature: 0.0, seed: 42, num_ctx: 8192}
   band_mid: "geometric mean of low and high (the d metric's severity term is a log ratio)"
 
+raw_retrieval_card:   # H5 / H6a comparator "LLM + raw retrieval, no evidence gate"
+  prompt: "raw_retrieval_card/v1"
+  jurisdiction: UAE
+  max_input_chars: 4000                         # same trigger cut as single_llm_card
+  options: {temperature: 0.0, seed: 42, num_ctx: 8192}
+  retrieval: "config/card.yaml `retrieval` block, read at run time (same sources as the ScenarioSense card; its hash is recorded)"
+  design: >-
+    single_llm_card + the S3 card's retrieval. Same model, options, output schema and parser as single_llm_card, so the
+    two LLM comparators differ only by retrieval; same retrieval code, time guard (precedents dated before the
+    trigger, the assessed event excluded) and settings as the S3 card, so it differs from ScenarioSense by the
+    evidence gate (and, later, the agent debate). Nothing is gated: every item the LLM returns counts, and its band
+    and rating come from the LLM (comparator only, never shown as a ScenarioSense card).
+  citation_diagnostic: "share of claims whose source is an offered id or TRIGGER - recorded for the traceability annotators, never used to drop anything"
+
 H2:   # "unconditional GPD (classical LDA)", "GAM-GPD (xi constant, log sigma smooth in covariates)"
   threshold_quantile: 0.90
   sensitivity_quantiles: [0.85, 0.95]
