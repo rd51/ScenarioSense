@@ -71,7 +71,8 @@ outputs:
   mlflow_experiment: scenariosense-dl3
 
 before_any_real_run:
-  - "the overdispersion prerequisite run and reported (prereg H3), whatever its result"
+  - "the overdispersion prerequisite run and reported (prereg H3), whatever its result - BUILT 15 Dec 2026
+     (eval/overdispersion.py); runs on real events only once the prereg is approved"
   - "the DECISION items above agreed; the covariate list amended into the prereg"
   - "the branching-ratio CI method agreed (PROPOSED above)"
   - "prereg approved by the team (status `approved`), then the H3 harness runs all comparators on the same origins"

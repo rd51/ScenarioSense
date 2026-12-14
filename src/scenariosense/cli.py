@@ -333,6 +333,26 @@ def cmd_kind2(a) -> int:
     return 0
 
 
+def cmd_overdispersion(a) -> int:
+    """H3 prerequisite. Default: a SIMULATED demo through the synthetic protocol. --real: the real events through
+    open_protocol("real"), which refuses until the prereg lock matches AND status is approved; the result is saved
+    for decide_h3."""
+    import pandas as pd
+
+    from . import paths
+    from .eval import overdispersion as O
+    from .eval.harness import open_protocol
+
+    if a.real:
+        r = O.run(open_protocol("real"), pd.read_parquet(paths.EVENTS_PARQUET))
+        print("saved", O.save(r))
+        _print(O.summary_for_h3(r))
+        return 0
+    ev, z = O.simulate_events(overdispersed=True, seed=1)
+    _print({"kind": "SIMULATED demo - not evidence", **O.summary_for_h3(O.run(open_protocol("synthetic"), ev, z))})
+    return 0
+
+
 def cmd_amounts(a) -> int:
     from .data import us_amounts as u
 
@@ -465,6 +485,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("kind2", help="Kind-2 early warning: frame (describe the real panel) | smoke (simulated backtest)")
     s.add_argument("action", choices=["frame", "smoke"])
     s.set_defaults(fn=cmd_kind2)
+    s = sub.add_parser("overdispersion", help="H3 prerequisite: dispersion index + Cameron-Trivedi (simulated demo; --real needs an approved prereg)")
+    s.add_argument("--real", action="store_true")
+    s.set_defaults(fn=cmd_overdispersion)
     s = sub.add_parser("rag", help="S3 retrieval (config/rag.yaml): download | build | info | search")
     s.add_argument("action", choices=["download", "build", "info", "search"])
     s.add_argument("query", nargs="?", help="search text")

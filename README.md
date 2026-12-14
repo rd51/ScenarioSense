@@ -94,6 +94,7 @@ data run. Individual steps:
 | `dl2 frame \| smoke` | DL-2: describe the shared H2 severity frame, or fit on simulated data |
 | `dl3 frame \| smoke` | DL-3: describe the shared H3 event sequence, or fit on simulated data |
 | `kind2 frame \| smoke` | Kind-2 early warning: describe the real panel, or backtest on simulated data |
+| `overdispersion [--real]` | H3 prerequisite: simulated demo, or the real run once the pre-registration is approved |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
 | `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
 | `schedule run \| due \| status [--only JOB]` | S6 live-data jobs (for cron / Task Scheduler) |
@@ -246,6 +247,38 @@ trained with the pre-registered class-weighted cross-entropy (w_c = N / (K·N_c)
 The first command fetches the pinned checkpoint, the second is a smoke run (tagged, never a result), and the third
 is the full run. `--epochs` is refused on full runs.
 
+## H3 prerequisite: overdispersion (`eval/overdispersion.py`)
+
+The pre-registration requires the overdispersion test to be run and reported before H3, whatever the result. For
+each US regulator, on the same event sequence and macro panel as the H3 models, it reports:
+- the dispersion index (variance / mean of the monthly counts);
+- the Cameron–Trivedi test, against two means:
+  - the sample mean — the pre-registration's literal test;
+  - the fitted non-homogeneous Poisson mean — extra variance that the macro-driven rate already explains is not
+    evidence of clustering;
+- Holm-adjusted p-values across regulators.
+
+**What it counts.** The primary unit is same-day batches, following H3's tie rule; raw events are the sensitivity.
+Batching can only remove variance: on Poisson data, batches gave a dispersion index of 0.6–0.7 against about 1 for
+raw events. So the primary unit is conservative.
+
+**Tested on simulated data**
+- It detects gamma-mixed counts.
+- It does not flag Poisson counts.
+- When the rate is driven by a macro covariate, the counts look overdispersed against the plain mean but not against
+  the Poisson mean, so the covariate test does separate the two.
+
+**When it runs on real events.** It runs only through the harness protocol. The synthetic mode refuses real events,
+and `--real` needs the locked pre-registration with status `approved`. Synthetic results are never saved. Its
+summary is what `decide_h3(overdispersion=...)` records.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense overdispersion
+.\.venv\Scripts\python.exe -m scenariosense overdispersion --real
+```
+
+The first command is the simulated demo. The second refuses until the pre-registration is approved.
+
 ## gbex: the gradient-boosted GPD comparator (`baselines/tail.py`, `config/baselines.yaml` H2.gbex)
 
 This is the third H2 comparator (Velthoen, Dombry, Cai & Engelke 2023). σ(x) and ξ(x) are each a sum of regression
@@ -342,7 +375,7 @@ written in the config and must be read alongside any H3 result.
 sensitivity.
 
 **Not run on real folds yet.** `config/dl3.yaml` → `before_any_real_run` lists what is missing:
-- the overdispersion prerequisite;
+- the overdispersion prerequisite (built in `eval/overdispersion.py`; it runs on real events once the pre-registration is approved);
 - team agreement on the **DECISION** items: the start date, coverage by first event, and the five macro series
   (that last one needs an amendment);
 - the branching CI method;

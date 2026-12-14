@@ -57,8 +57,9 @@ def config_sha256() -> str:
 
 
 def event_sequence(events: pd.DataFrame | None = None, cfg: dict | None = None,
-                   ties: str | None = None) -> tuple[pd.DataFrame, dict]:
-    """US enforcement events as a point process: columns regulator, date, t (days since `start`), mark."""
+                   ties: str | None = None, synthetic_only: bool = False) -> tuple[pd.DataFrame, dict]:
+    """US enforcement events as a point process: columns regulator, date, t (days since `start`), mark.
+    `synthetic_only` is for the harness's synthetic mode: it keeps ONLY is_synthetic rows (never a mix)."""
     cfg = cfg or load_config()
     d = cfg["data"]
     if set(d["regulators"]) & UAE_REGULATORS:
@@ -74,7 +75,7 @@ def event_sequence(events: pd.DataFrame | None = None, cfg: dict | None = None,
 
     keep &= drop(ev["regulator"].isin(d["regulators"]), "regulator not in the H3 list")
     syn = ev["is_synthetic"].fillna(False).astype(bool) if "is_synthetic" in ev else pd.Series(False, index=ev.index)
-    keep &= drop(~syn, "synthetic")
+    keep &= drop(syn if synthetic_only else ~syn, "real (synthetic_only)" if synthetic_only else "synthetic")
     if d["enforcement_only"] and "is_enforcement" in ev:
         keep &= drop(ev["is_enforcement"].fillna(False).astype(bool), "not an enforcement action")
     if "date_precision" in ev:
