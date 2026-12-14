@@ -91,6 +91,8 @@ data run. Individual steps:
 | `prereg lock \| verify \| render \| amend --note "…"` | pre-registration (see below) |
 | `check-models` | LLM training-cutoff registry (`config/llm_models.yaml`) and the startup gate for `LOCAL_LLM_MODEL` / `DEVILS_ADVOCATE_MODEL` |
 | `dl1 download \| info \| train [--limit N --epochs E --smoke --no-mlflow]` | DL-1 XLM-R classifier (see below) |
+| `dl2 frame \| smoke` | DL-2: describe the shared H2 severity frame, or fit on simulated data |
+| `dl3 frame \| smoke` | DL-3: describe the shared H3 event sequence, or fit on simulated data |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
 | `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
 | `schedule run \| due \| status [--only JOB]` | S6 live-data jobs (for cron / Task Scheduler) |
@@ -242,6 +244,86 @@ trained with the pre-registered class-weighted cross-entropy (w_c = N / (K·N_c)
 
 The first command fetches the pinned checkpoint, the second is a smoke run (tagged, never a result), and the third
 is the full run. `--epochs` is refused on full runs.
+
+## DL-2: neural conditional GPD tail (`models/dl2.py`, `config/dl2.yaml`)
+
+Above the threshold u (the 90th percentile of each training fold, the same rule the H2 comparators use), a small
+network outputs ξ(x) and σ(x) of a generalised Pareto tail.
+
+- **Shape bounds.** ξ is bounded like the GAM-GPD comparator. The net outputs ξ and log ν with ν = σ(1+ξ), an
+  orthogonal parametrisation.
+- **Starts at the classical tail.** The output layer is initialised at the unconditional GPD fit, so training starts
+  at the classical loss-distribution tail. The covariates must earn any departure from it.
+- **Training.** Early stopping on the last 20% of exceedances by date; a 5-seed ensemble; quantiles are averaged.
+- **Guards.** It refuses UAE events (L3) and synthetic rows. A fit without DL-1's predicted event type is flagged
+  `incomplete_covariates`.
+- **Tested on simulated data.** It recovers a known conditional tail: σ doubles for one regulator, and ξ rises with
+  stress. When the covariates carry no signal, it stays within 25% of the classical tail.
+
+**One data frame for all three H2 models.** DL-2, the unconditional GPD and the GAM-GPD use the same frame
+(`severity_frame`). It holds CPI-adjusted US penalties, the covariates, and the macro state one month before each
+action. Every exclusion is counted step by step. Today the frame has 2,341 penalties (OCC 1,883, FRB 349,
+FinCEN 109); SEC is added once its amounts are extracted.
+
+**Not run on real folds yet.** `config/dl2.yaml` → `before_any_real_run` lists what is missing:
+- the gradient-boosted GPD comparator;
+- DL-1 predictions;
+- team agreement on the **DECISION** items: whether CFPB is excluded (it is not in the pre-registered list),
+  whether restitution is excluded, whether aggregate amounts are excluded, and which four FRED macro series to use
+  (that last one needs an amendment);
+- an approved pre-registration.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense dl2 frame
+.\.venv\Scripts\python.exe -m scenariosense dl2 smoke
+```
+
+`dl2 frame` describes the H2 severity data. `dl2 smoke` is a fit on simulated data only.
+
+## DL-3: Transformer Hawkes (`models/dl3.py`, `config/dl3.yaml`)
+
+Each US regulator's enforcement stream is a point process:
+
+λ_k(t) = μ_k(z(t)) + Σ_{t_i<t} n_i · p_ik · Σ_m π_m β_m e^(−β_m (t − t_i))
+
+- **Background.** μ_k has the same log-linear form in the monthly macro state z(t) as the H3 non-homogeneous
+  Poisson comparator.
+- **Self-excitation.** A small Transformer reads each event and the 32 before it. It outputs n_i, the event's
+  expected number of direct offspring, and p_i, the regulators those offspring land on.
+- **The branching ratio comes from the model.** The kernel integrates to 1, so the branching ratio that H3's
+  decision rule needs is a property of the fitted model: the spectral radius of the mean offspring matrix.
+- **Exact likelihood.** The log-likelihood is exact over the whole history (log-cumsum-exp, analytic compensator);
+  only the Transformer's view of the history is windowed.
+- **Starting point and training.** Training starts next to a Poisson process. The classical parameters learn fast,
+  and the Transformer's departures from them are early-stopped. Each member is then refit on the whole training
+  window for the chosen number of epochs.
+
+**Tested on simulated data** (a true branching ratio of 0.5):
+- held-out log-likelihood beats a homogeneous Poisson process by 20–44 nats over 2,000 days, close to the
+  true-parameter value;
+- on pure Poisson data the branching ratio stays below 0.2;
+- the likelihood pieces match a brute-force computation, including same-instant ties.
+
+**Known bias.** Early stopping shrinks the branching ratio toward zero: 0.31–0.44 against a true 0.5. The proposed
+bootstrap CI excludes parameter uncertainty and is too narrow. Both make "branching < 1" easier to pass. This is
+written in the config and must be read alongside any H3 result.
+
+**One sequence for all three H3 models.** DL-3 and both Poisson comparators read the same event sequence
+(`event_sequence`, `z_panel`): 20,783 US enforcement events from Feb 1990, collapsed into 10,539 same-day batches
+(SEC 5,629, OCC 3,016, FRB 1,453, CFPB 326, FinCEN 115). That is the pre-registered tie rule, with jitter as the
+sensitivity.
+
+**Not run on real folds yet.** `config/dl3.yaml` → `before_any_real_run` lists what is missing:
+- the overdispersion prerequisite;
+- team agreement on the **DECISION** items: the start date, coverage by first event, and the five macro series
+  (that last one needs an amendment);
+- the branching CI method;
+- an approved pre-registration.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense dl3 frame
+.\.venv\Scripts\python.exe -m scenariosense dl3 smoke
+```
 
 ## S3 retrieval and the evidence gate (`src/scenariosense/rag/`)
 

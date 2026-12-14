@@ -1,0 +1,64 @@
+# DL-2 neural conditional GPD tail (CLAUDE.md §4; prereg H2). Written 14 Dec 2026, before any DL-2 fit on real data.
+# Every DL-2 artifact records this file's SHA-256.
+#
+#   e = y - u > 0 (u = 90th percentile of the training fold),  G(e; xi, sigma) = 1 - (1 + xi e / sigma)^(-1/xi)
+#   (xi(x), sigma(x)) = NN_theta(x);  q_tau(x) = u + sigma(x)/xi(x) * (((1 - tau)/zeta_u)^(-xi(x)) - 1)
+version: "1.0"
+
+# ---------------------------------------------------------------- data (shared by DL-2 and the H2 comparators)
+# The prereg fixes the threshold, min exceedances, CPI base and the covariate LIST. The items marked DECISION are
+# not fixed by it and need team agreement (and, where noted, an amendment) BEFORE any H2 run.
+data:
+  regulators: [OCC, FRB, FinCEN, SEC]   # prereg H2 `data` names exactly these. DECISION: CFPB (152 amounts) is
+                                        # NOT listed - include it only by amendment
+  amount_kinds: [penalty]               # DECISION: "monetary penalties" read as civil money penalties; restitution
+                                        # (232 rows) is a different quantity and is excluded
+  exclude_aggregate: true               # DECISION: one amount covering several entities/actions is not one event's severity
+  cpi: {series: CPIAUCSL, base: "2025-12"}   # prereg H2 (deflate with the action month's CPI)
+  min_amount_usd: 1.0
+
+features:
+  categorical: [regulator, entity_sector, action_type, basel_L1_dl1]
+  # prereg: "Basel L1 (DL-1 predicted)". DL-1 has no trained run yet: without predictions the frame marks the
+  # covariate as missing and any fit is flagged `incomplete_covariates` - not reportable as H2.
+  macro:
+    series: [STLFSI4, T10Y3M, VIXCLS, USREC]   # DECISION (needs an amendment): the prereg says only "macro state at
+                                               # action date (FRED)". Financial stress, term spread, volatility,
+                                               # recession flag - all FRED, all monthly in covariates_monthly.parquet
+    lag_months: 1                              # value at the end of the month BEFORE the action: no look-ahead
+    missing: "training-fold median + a missing indicator per series (e.g. VIXCLS starts 1990, STLFSI4 1993-12)"
+  min_category_count: 10                       # rarer levels -> "other" (fitted on the training fold)
+
+# ---------------------------------------------------------------- model
+model:
+  hidden: [16, 16]
+  activation: elu
+  dropout: 0.1
+  xi_bounds: [-0.49, 2.0]                # same bounds as the GAM-GPD comparator
+  parametrisation: "orthogonal: nu = sigma (1 + xi); the net outputs xi(x) and log nu(x)"
+  init: "output layer zero weights, biases at the unconditional GPD MLE: training starts at the classical LDA tail"
+  scale: "exceedances divided by their training-fold median before fitting; sigma is rescaled back"
+
+training:
+  optimizer: adam
+  lr: 0.005
+  weight_decay: 0.001
+  max_epochs: 3000
+  full_batch: true                       # a fold has hundreds of exceedances, not millions
+  validation: "last 20% of the training fold's exceedances by action date (temporal, no shuffling)"
+  validation_fraction: 0.2
+  patience: 200                          # early stopping on validation GPD NLL; the best epoch is restored
+  ensemble_seeds: [42, 43, 44, 45, 46]   # members' quantiles are averaged
+  threads: 2
+
+outputs:
+  artifacts_dir: artifacts/dl2
+  mlflow_experiment: scenariosense-dl2
+
+before_any_real_run:
+  - "gradient-boosted GPD comparator (Velthoen et al. 2023) built - config/baselines.yaml H2 `not_yet_built`"
+  - "DL-1 predictions available for the US amount rows (basel_L1_dl1)"
+  - "the DECISION items above agreed and the macro series amended into the prereg"
+  - "prereg approved by the team (status `approved`), then the H2 harness runs all comparators on the same folds"
+
+changes: []

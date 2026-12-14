@@ -1,0 +1,79 @@
+# DL-3 Transformer Hawkes (CLAUDE.md §4; prereg H3). Written 14 Dec 2026, before any DL-3 fit on real data.
+# Every DL-3 artifact records this file's SHA-256.
+#
+#   lambda_k(t) = mu_k(z(t)) + sum_{t_i < t} n_i * p_ik * sum_m pi_m beta_m exp(-beta_m (t - t_i))
+#   mu_k(z)  = exp(a_k + b_k . z_std(month of t))        - the same log-linear form as the H3 NHPP comparator
+#   n_i, p_i = head(Transformer(H_{t_i}))                 - expected offspring of event i, and where they land
+# The kernel integrates to 1, so n_i IS event i's expected number of direct offspring: the branching ratio is read
+# off the model, which the H3 decision rule needs (branching < 1, CI upper bound < 1).
+version: "1.0"
+
+# ---------------------------------------------------------------- data (shared by DL-3 and the H3 comparators)
+data:
+  regulators: [OCC, FRB, FinCEN, SEC, CFPB]   # prereg: "event timestamps per US regulator"
+  enforcement_only: true                      # FRB's table also lists non-enforcement items (22%)
+  start: "1990-02-01"                         # DECISION: first month with every z series available after the lag
+  ties: batch                                 # prereg PRIMARY: same-day events of one regulator -> one batch event,
+                                              # mark = count; `jitter` = the pre-registered sensitivity (seed 42)
+  coverage_start: first_event                 # DECISION: a regulator's process starts at its first event on or after
+                                              # `start` (CFPB did not exist before 2011); before that it has no intensity
+
+covariates:
+  series: [GPR, T10Y3M, VIXCLS, RWTC, USREC]  # DECISION (needs an amendment): the prereg says "macro covariates z(t)
+                                              # from FRED/EIA/GPR". Geopolitical risk, term spread, volatility, WTI oil
+                                              # (EIA), recession flag; all gap-free in covariates_monthly.parquet
+  lag_months: 1                               # month t uses the value at the end of month t-1: no look-ahead
+  ffill_months: 3                             # as-of: the last published value may be carried at most 3 months
+
+# ---------------------------------------------------------------- model
+model:
+  history_events: 32           # the Transformer sees event i and the 32 events before it (the likelihood is exact
+                               # over ALL history; only the representation of H_t is windowed)
+  d_model: 16
+  heads: 2
+  layers: 1
+  ff: 32
+  dropout: 0.1
+  n_max: 2.0                   # per-event offspring bounded in (0, 2); stationarity is CHECKED, not imposed
+  n_init: 0.05                 # starts almost at the non-homogeneous Poisson process
+  kernel:
+    components: 3
+    beta_init_per_day: [1.0, 0.142857, 0.033333]   # 1 day, 1 week, 1 month
+    beta_bounds_per_day: [0.002739, 5.0]           # 1 year .. 5 hours
+
+training:
+  optimizer: adam
+  lr: 0.01                     # Transformer weights: their departures from the classical process are early-stopped
+  lr_classical: 0.05           # background a, b; kernel beta, pi; the offspring head's bias (the mean level of n_i)
+  ridge_b: 0.1                 # same ridge as the NHPP comparator (config/baselines.yaml H3.nhpp.ridge_lambda)
+  max_epochs: 400
+  patience: 40
+  validation_fraction: 0.2     # the last 20% of the training window (by time) - early stopping only
+  refit_on_full_window: true   # early stopping picks the epoch count; each member is then retrained for that many
+  refit_min_epochs: 0          # epochs on the WHOLE training window (on simulated data a quiet validation stretch
+                               # otherwise biased every rate low and the model lost to plain Poisson)
+  ensemble_seeds: [42, 43, 44] # members' intensities are averaged (a mixture intensity is a valid intensity)
+  threads: 2
+
+branching:
+  primary: "spectral radius of the mean offspring matrix G[s,d] = mean over events of type s of n_i p_id"   # PROPOSED
+  ci: "moving-block bootstrap of training events (block 50, 1000 draws, seed 42), pooled over members"      # PROPOSED
+  ci_note: "covers sampling variability of G given the fitted net, NOT parameter uncertainty - a lower bound on
+            the width; the prereg fixes the threshold (< 1) but not how the CI is computed. On simulated data with a
+            true ratio of 0.5 the estimate came out 0.31-0.44 and the CI excluded 0.5: early stopping shrinks the
+            ratio toward Poisson, which makes `branching < 1` EASIER to pass - read it with that in mind"
+  block: 50
+  draws: 1000
+  seed: 42
+
+outputs:
+  artifacts_dir: artifacts/dl3
+  mlflow_experiment: scenariosense-dl3
+
+before_any_real_run:
+  - "the overdispersion prerequisite run and reported (prereg H3), whatever its result"
+  - "the DECISION items above agreed; the covariate list amended into the prereg"
+  - "the branching-ratio CI method agreed (PROPOSED above)"
+  - "prereg approved by the team (status `approved`), then the H3 harness runs all comparators on the same origins"
+
+changes: []

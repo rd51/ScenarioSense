@@ -213,7 +213,7 @@ def cmd_card(a) -> int:
     out = K.save_card(card, call)
     print(f"wrote {out} (+ .json)  evidence_share={card.evidence_share}  items={card.n_items}  "
           f"unsupported={len(card.unsupported)}  problems={card.problems}  latency={call.latency_s:.0f}s")
-    return 0
+    return 1 if card.problems else 0
 
 
 def cmd_audit(a) -> int:
@@ -272,6 +272,44 @@ def cmd_schedule(a) -> int:
     res = sch.run(dry_run=a.action == "due", only=a.only or None)
     _print(res or {"due": "nothing"})
     return 0 if all(r["status"] != "failed" for r in res) else 1
+
+
+def cmd_dl2(a) -> int:
+    """DL-2: describe the shared H2 severity frame, or fit on simulated data. No real-data fit here: that runs in the
+    H2 harness once config/dl2.yaml `before_any_real_run` is met."""
+    from .models import dl2 as D
+
+    if a.action == "frame":
+        _, info = D.severity_frame()
+        _print(info)
+        return 0
+    y, X, dates, truth = D.simulate(n=6000, seed=1)
+    m = D.NeuralGPD().fit(y, X, dates, progress=print)
+    probe = X.iloc[:2].assign(regulator=["A", "B"], STLFSI4=0.0)
+    xi, sigma = m.params(probe)
+    _print({"kind": "SIMULATED smoke run - not evidence", "truth": truth, "u": m.u, "n_exceed": m.n_exceed,
+            "sigma_ratio_B_over_A": round(float((sigma[:, 1] / sigma[:, 0]).mean()), 3),
+            "q99_A_B": [round(float(v)) for v in m.quantile(0.99, probe)], "flags": m.flags, "history": m.history})
+    return 0
+
+
+def cmd_dl3(a) -> int:
+    """DL-3: describe the shared H3 event sequence, or fit on simulated data. No real-data fit here: that runs in the
+    H3 harness once config/dl3.yaml `before_any_real_run` is met."""
+    from .models import dl3 as D
+
+    if a.action == "frame":
+        _, info = D.event_sequence()
+        z = D.z_panel()
+        info["z_months"] = [str(z.index.min()), str(z.index.max())]
+        _print(info)
+        return 0
+    ev, z, truth = D.simulate(T=7000, n=0.5, seed=1)
+    m = D.TransformerHawkes().fit(ev, z, end=5000.0, progress=print)
+    _, info = m.loglik_terms(ev, z, 5000.0, 7000.0)
+    _print({"kind": "SIMULATED smoke run - not evidence", "truth": truth, "branching": m.branching,
+            "held_out_loglik": info["loglik"], "flags": m.flags, "history": m.history})
+    return 0
 
 
 def cmd_amounts(a) -> int:
@@ -397,6 +435,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--smoke", action="store_true", help="tag the run as a smoke run")
     s.add_argument("--no-mlflow", action="store_true", help="do not log to MLflow")
     s.set_defaults(fn=cmd_dl1)
+    s = sub.add_parser("dl2", help="DL-2 neural conditional GPD: frame (describe H2 severity data) | smoke (simulated fit)")
+    s.add_argument("action", choices=["frame", "smoke"])
+    s.set_defaults(fn=cmd_dl2)
+    s = sub.add_parser("dl3", help="DL-3 Transformer Hawkes: frame (describe H3 event sequence) | smoke (simulated fit)")
+    s.add_argument("action", choices=["frame", "smoke"])
+    s.set_defaults(fn=cmd_dl3)
     s = sub.add_parser("rag", help="S3 retrieval (config/rag.yaml): download | build | info | search")
     s.add_argument("action", choices=["download", "build", "info", "search"])
     s.add_argument("query", nargs="?", help="search text")
