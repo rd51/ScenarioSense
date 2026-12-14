@@ -353,6 +353,21 @@ def cmd_overdispersion(a) -> int:
     return 0
 
 
+def cmd_checklist(a) -> int:
+    """H5 expert checklist: validate the team's file, freeze it (lock + SHA-256), or show its state."""
+    from .baselines import checklist as C
+
+    if a.action == "freeze":
+        _print(C.freeze())
+        return 0
+    if a.action == "status":
+        _print({"status": C.load().get("status"), **C.verify()})
+        return 0
+    errors, warnings = C.validate(C.load(), require_written=a.strict)
+    _print({"errors": errors, "warnings": warnings})
+    return 1 if errors else 0
+
+
 def cmd_amounts(a) -> int:
     from .data import us_amounts as u
 
@@ -488,6 +503,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("overdispersion", help="H3 prerequisite: dispersion index + Cameron-Trivedi (simulated demo; --real needs an approved prereg)")
     s.add_argument("--real", action="store_true")
     s.set_defaults(fn=cmd_overdispersion)
+    s = sub.add_parser("checklist", help="H5 expert checklist: validate [--strict] | freeze | status")
+    s.add_argument("action", choices=["validate", "freeze", "status"])
+    s.add_argument("--strict", action="store_true", help="also require it to be team-written and complete")
+    s.set_defaults(fn=cmd_checklist)
     s = sub.add_parser("rag", help="S3 retrieval (config/rag.yaml): download | build | info | search")
     s.add_argument("action", choices=["download", "build", "info", "search"])
     s.add_argument("query", nargs="?", help="search text")

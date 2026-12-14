@@ -95,6 +95,7 @@ data run. Individual steps:
 | `dl3 frame \| smoke` | DL-3: describe the shared H3 event sequence, or fit on simulated data |
 | `kind2 frame \| smoke` | Kind-2 early warning: describe the real panel, or backtest on simulated data |
 | `overdispersion [--real]` | H3 prerequisite: simulated demo, or the real run once the pre-registration is approved |
+| `checklist validate [--strict] \| freeze \| status` | H5 expert checklist: check the team's file, freeze it (lock + SHA-256), show its state |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
 | `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
 | `schedule run \| due \| status [--only JOB]` | S6 live-data jobs (for cron / Task Scheduler) |
@@ -210,7 +211,8 @@ LLM calls go through `scenariosense.llm`:
 - Tests use `ScriptedLLM`, so no network and no model are needed.
 
 **Not built yet:**
-- the expert checklist (written by the team) and "LLM + raw retrieval, no evidence gate", which needs the RAG layer.
+- "LLM + raw retrieval, no evidence gate", which needs the RAG layer.
+- the expert checklist's CONTENT: the code is built (see below); the team has to write the entries.
 
 (The gbex H2 comparator is now in `baselines/tail.py`; the Kind-2 logistic baseline is in `models/kind2.py`.)
 
@@ -246,6 +248,38 @@ trained with the pre-registered class-weighted cross-entropy (w_c = N / (K·N_c)
 
 The first command fetches the pinned checkpoint, the second is a smoke run (tagged, never a result), and the third
 is the full run. `--epochs` is refused on full runs.
+
+## H5 comparator: the expert checklist (`baselines/checklist.py`, `config/checklist/expert_checklist_v1.yaml`)
+
+The pre-registration says the checklist is written by the team before anyone sees post-cutoff test events, and is
+versioned and hashed. So the code provides the frame, and **the content is the team's**:
+`expert_checklist_v1.yaml` ships as a **blank template**. It has the seven Basel L1 types and their Basel II
+Annex 9 L2 names, with every failure-path, article and question list empty.
+
+**What the code does**
+- **Validates** the checklist against the shared vocabularies: Basel L1 codes and names, the `failure_paths_v1`
+  codes, and the confirmed C 1/2026 article index.
+- **Freezes** it into a lock file holding its SHA-256, the authors and the freeze time. After that, any edit is
+  refused and the next version needs a new file.
+- **Applies** it to a trigger with no model and no numbers:
+  - the event type's lists, plus those of any Level-2 sub-types (L2) the analyst picks, plus any keyword rules the
+    trigger's text matches.
+- **Records who chose the event type:** `analyst` or `dl1`. `gold` is refused, because it would hand the
+  checklist the answer.
+
+**What it does not produce.** A checklist card has no severity band and no rating, so H5 calibration is NOT
+ASSESSABLE for this comparator. A real H5 run refuses a checklist that is not frozen or has been modified.
+
+**Steps for the team**
+1. Fill in the YAML, including authors and `written_on`, and set `status: team_written`.
+2. Run `checklist validate --strict`.
+3. Run `checklist freeze`, before anyone reads post-cutoff UAE events.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense checklist validate --strict
+.\.venv\Scripts\python.exe -m scenariosense checklist freeze
+.\.venv\Scripts\python.exe -m scenariosense checklist status
+```
 
 ## H3 prerequisite: overdispersion (`eval/overdispersion.py`)
 
