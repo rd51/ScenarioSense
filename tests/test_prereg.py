@@ -68,19 +68,27 @@ def test_rehash_records_the_same_content_and_then_ignores_line_endings(sandbox):
     assert "nothing to do" in prereg.rehash("again")["message"]
 
 
+def _old_style_lock(path):
+    """Turn the sandbox lock into a pre-15-Dec-2026 entry: raw-byte hash, no hash_method."""
+    import json
+
+    lk = json.loads(prereg.LOCK.read_text(encoding="utf-8"))
+    lk.pop("hash_method", None)
+    lk["sha256"] = prereg.sha256_file(path)
+    prereg.LOCK.write_text(json.dumps(lk), encoding="utf-8")
+
+
 def test_rehash_refuses_changed_content(sandbox):
-    if prereg.verify()["hash_method"] == prereg.TEXT_HASH_METHOD:
-        pytest.skip("the real lock is already line-ending-independent")
+    _old_style_lock(sandbox)
     sandbox.write_text(sandbox.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
     with pytest.raises(prereg.PreregError, match="differs"):
         prereg.rehash("should fail")
 
 
-def test_raw_byte_entries_still_verify(sandbox, tmp_path):
-    import json
-
-    lk = json.loads(prereg.LOCK.read_text(encoding="utf-8"))
-    lk.pop("hash_method", None)
-    lk["sha256"] = prereg.sha256_file(sandbox)                              # an old-style entry
-    prereg.LOCK.write_text(json.dumps(lk), encoding="utf-8")
+def test_raw_byte_entries_still_verify_and_rehash(sandbox):
+    _old_style_lock(sandbox)
     assert prereg.verify()["matches"] and prereg.verify()["hash_method"] == "sha256 of the raw bytes"
+    entry = prereg.rehash("test: hash method only")
+    assert entry["content_unchanged_from_previous"] and prereg.verify()["matches"]
+    _flip(sandbox)
+    assert prereg.verify()["matches"]
