@@ -2,7 +2,7 @@
 
 > Generated from `prereg/preregistration.yaml` (the authoritative file). Do not edit by hand.
 
-**Locked** v1.6 at 2026-12-14T16:23:09+00:00 - SHA-256 `2ec765732e73b9ce6bbd8e4332a9330514a937d92b0a9628f088036471186157`
+**Locked** v1.6 at 2026-12-14T20:36:28+00:00 - SHA-256 `35f8360846da8282eaaa9f6b409248df387aea2eb2d74b46dbc1e29055909238`
 
 ## Protocol
 

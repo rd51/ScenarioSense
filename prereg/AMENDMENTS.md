@@ -34,3 +34,10 @@
 - Reason: v1.6: (1) H2 UAE line: 176 UAE amounts after ADGM FSRA enforcement notices were collected (87 actions, 81 amounts read from the FSRA's own notices, every amount hand-checked); 49 FSRA amounts are CRS/FATCA tax-reporting penalties, reported as a separate stratum; still descriptive only and test-only (L3). (2) The UAE gold queue grows from 245 to 332 actions (FSRA added); the labelling procedure is unchanged. Status stays pending_team_signoff; no metric, threshold or comparator changed.
 - Previous: v1.5 `30235bd7d800` -> `2ec765732e73`
 - No evaluation runs existed at amendment time.
+
+## v1.6 (hash method only) - 2026-12-14T20:36:28+00:00
+
+- Reason: Hash method only: the lock now hashes preregistration.yaml with line endings normalised to LF, so it verifies on every teammate's machine whatever git core.autocrlf does (the raw-byte hash differed between CRLF and LF checkouts of identical content). Content, version 1.6 and status pending_team_signoff are unchanged.
+- Content, version and status UNCHANGED (verified: the file matches the locked v1.6 `2ec765732e73` byte-for-byte up to line endings).
+- Hash: raw bytes `2ec765732e73` -> sha256 of the file with CRLF -> LF `35f8360846da`
+- No evaluation runs existed at the time.

@@ -406,6 +406,8 @@ def cmd_prereg(a) -> int:
         print(f"wrote {prereg.render_markdown()}")
     elif a.action == "amend":
         _print(prereg.amend(reason=a.note))
+    elif a.action == "rehash":
+        _print(prereg.rehash(reason=a.note))
     return 0
 
 
@@ -547,8 +549,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("gcc", help="evaluate jurisdiction profiles -> readiness matrix")
     s.add_argument("--cutoff", default=None, help="LLM training cutoff YYYY-MM-DD (default: settings)")
     s.set_defaults(fn=cmd_gcc)
-    s = sub.add_parser("prereg", help="pre-registration: lock | verify | render | amend")
-    s.add_argument("action", choices=["lock", "verify", "render", "amend"])
+    s = sub.add_parser("prereg", help="pre-registration: lock | verify | render | amend | rehash")
+    s.add_argument("action", choices=["lock", "verify", "render", "amend", "rehash"])
     s.add_argument("--note", default="")
     s.set_defaults(fn=cmd_prereg)
     sub.add_parser("check-models", help="LLM training-cutoff registry + startup gate").set_defaults(

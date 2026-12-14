@@ -50,7 +50,9 @@ def load_config() -> dict:
 
 
 def config_sha256() -> str:
-    return hashlib.sha256(CONFIG.read_bytes()).hexdigest()
+    from ..repro import sha256_text_file
+
+    return sha256_text_file(CONFIG)
 
 
 # ============================================================================= data (shared with the H3 comparators)

@@ -17,7 +17,6 @@ Features at t use events strictly before day t and indicator rows up to day t-1.
 
 from __future__ import annotations
 
-import hashlib
 import json
 from dataclasses import dataclass, field
 
@@ -43,7 +42,9 @@ def load_config() -> dict:
 
 
 def config_sha256() -> str:
-    return hashlib.sha256(CONFIG.read_bytes()).hexdigest()
+    from ..repro import sha256_text_file
+
+    return sha256_text_file(CONFIG)
 
 
 def not_realtime_columns() -> set[str]:

@@ -30,3 +30,57 @@ def test_every_hypothesis_is_preregistered_with_a_rule():
 def test_amend_requires_a_reason():
     with pytest.raises(prereg.PreregError, match="reason"):
         prereg.amend("   ")
+
+
+# ----------------------------------------------------------------------------- line-ending-independent hash
+
+
+@pytest.fixture
+def sandbox(tmp_path, monkeypatch):
+    """A copy of the protocol + lock in tmp_path; MLflow says no evaluation runs exist."""
+    y, lk = tmp_path / "preregistration.yaml", tmp_path / "LOCK.json"
+    y.write_bytes(prereg.PREREG_YAML.read_bytes())
+    lk.write_bytes(prereg.LOCK.read_bytes())
+    for name, val in (("PREREG_YAML", y), ("LOCK", lk), ("AMENDMENTS", tmp_path / "AMENDMENTS.md"),
+                      ("RENDERED", tmp_path / "PREREGISTRATION.md")):
+        monkeypatch.setattr(prereg, name, val)
+    monkeypatch.setattr(prereg, "evaluation_runs_exist", lambda: False)
+    return y
+
+
+def _flip(path):
+    raw = path.read_bytes()
+    lf = raw.replace(b"\r\n", b"\n")
+    path.write_bytes(lf if raw != lf else lf.replace(b"\n", b"\r\n"))
+
+
+def test_rehash_records_the_same_content_and_then_ignores_line_endings(sandbox):
+    before = prereg.verify()
+    if before["hash_method"] != prereg.TEXT_HASH_METHOD:
+        entry = prereg.rehash("test: hash method only")
+        assert entry["version"] == before["version"] and entry["content_unchanged_from_previous"]
+        assert entry["previous"]["sha256"] == before["sha256_locked"]
+        assert "UNCHANGED" in prereg.AMENDMENTS.read_text(encoding="utf-8")
+    v = prereg.verify()
+    assert v["matches"] and v["status"] == before["status"]                 # status never touched
+    _flip(sandbox)                                                         # a teammate's checkout
+    assert prereg.verify()["matches"]
+    assert "nothing to do" in prereg.rehash("again")["message"]
+
+
+def test_rehash_refuses_changed_content(sandbox):
+    if prereg.verify()["hash_method"] == prereg.TEXT_HASH_METHOD:
+        pytest.skip("the real lock is already line-ending-independent")
+    sandbox.write_text(sandbox.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
+    with pytest.raises(prereg.PreregError, match="differs"):
+        prereg.rehash("should fail")
+
+
+def test_raw_byte_entries_still_verify(sandbox, tmp_path):
+    import json
+
+    lk = json.loads(prereg.LOCK.read_text(encoding="utf-8"))
+    lk.pop("hash_method", None)
+    lk["sha256"] = prereg.sha256_file(sandbox)                              # an old-style entry
+    prereg.LOCK.write_text(json.dumps(lk), encoding="utf-8")
+    assert prereg.verify()["matches"] and prereg.verify()["hash_method"] == "sha256 of the raw bytes"
