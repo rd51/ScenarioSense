@@ -194,7 +194,7 @@ against the pre-registration's wording.
 | Hypothesis | Baselines | Notes |
 |---|---|---|
 | H1 | TF-IDF (word 1-2 + char 2-5) + linear SVM, Complement NB | C / alpha picked on validation macro-F1. Translate-train: `fit` refuses Chinese text, so P-COLD must be machine-translated first |
-| H2 | Unconditional GPD; GAM-GPD (xi constant, log sigma a spline/one-hot in covariates) | u = 90th percentile of the training fold; under 50 exceedances raises `InsufficientTailData`; refuses UAE rows (L3); `cpi_adjust` gives Dec-2025 USD |
+| H2 | Unconditional GPD; GAM-GPD (xi constant, log sigma a spline/one-hot in covariates); gbex (sigma and xi boosted regression trees, Velthoen et al. 2023 - see below) | u = 90th percentile of the training fold; under 50 exceedances raises `InsufficientTailData`; refuses UAE rows (L3); `cpi_adjust` gives Dec-2025 USD |
 | H3 | Homogeneous Poisson; log-linear non-homogeneous Poisson in monthly z(t) | Held-out log-likelihood split into per-event terms for the paired bootstrap; same-day batches collapse (primary) or jitter (sensitivity) |
 | H4 | UAE-only mix (Laplace 1), US unweighted; the reweighted method | Weights p_UAE/p_US per sector, capped at 10; effective sample size and within-sector JSD reported |
 | H1 | LLM zero-shot and few-shot (`llm_text.py`) | Prompts `h1_zero_shot/v1` and `h1_few_shot/v1`; k = 5 examples per class, seeded; unparseable replies are scored as wrong (`ABSTAIN`); few-shot examples found in the test set are refused |
@@ -209,9 +209,9 @@ LLM calls go through `scenariosense.llm`:
 - Tests use `ScriptedLLM`, so no network and no model are needed.
 
 **Not built yet:**
-- the gradient-boosted GPD (gbex), an H2 comparator, before any DL-2 run;
-- the expert checklist (written by the team) and "LLM + raw retrieval, no evidence gate", which needs the RAG layer;
-- the Kind-2 logistic baseline.
+- the expert checklist (written by the team) and "LLM + raw retrieval, no evidence gate", which needs the RAG layer.
+
+(The gbex H2 comparator is now in `baselines/tail.py`; the Kind-2 logistic baseline is in `models/kind2.py`.)
 
 ## DL-1 event classifier (`src/scenariosense/models/dl1.py`)
 
@@ -246,6 +246,34 @@ trained with the pre-registered class-weighted cross-entropy (w_c = N / (K·N_c)
 The first command fetches the pinned checkpoint, the second is a smoke run (tagged, never a result), and the third
 is the full run. `--epochs` is refused on full runs.
 
+## gbex: the gradient-boosted GPD comparator (`baselines/tail.py`, `config/baselines.yaml` H2.gbex)
+
+This is the third H2 comparator (Velthoen, Dombry, Cai & Engelke 2023). σ(x) and ξ(x) are each a sum of regression
+trees.
+
+**How it works**
+- Boosting starts at the unconditional GPD fit.
+- Each tree is fitted to the derivative of the GPD deviance; its leaf value is a Newton step clipped to ±1.
+- σ and ξ have separate learning rates, depths and minimum leaf sizes, and each iteration uses a subsample.
+- The number of trees is chosen by 5-fold cross-validated deviance.
+
+**Checking against the paper.** The config marks every setting:
+- **[V]** — read in the paper's own text.
+- **[S]** — a default taken from a summary of the sections not read. These must be checked against the paper or
+  the `gbex` package before the H2 run.
+
+**Deviations from the paper, written in the config**
+- **Threshold.** A constant threshold u, the same for all H2 comparators by the pre-registration. The paper uses a
+  covariate-dependent intermediate quantile.
+- **Tuning.** Depths and leaf sizes are fixed, not tuned.
+- **Lower bound on σ.** The paper states none. σ is floored and every clip is counted in the fit report.
+
+**Tested on simulated data**
+- The likelihood matches scipy, and the derivatives match finite differences, including near ξ = 0.
+- On a known conditional tail it beats the unconditional GPD on held-out pinball loss at τ = 0.99.
+- With no covariate signal it stays within 25% of the classical tail.
+- Its small learning rate shrinks effects: σ_B/σ_A came out 1.2 against a true 2.0.
+
 ## DL-2: neural conditional GPD tail (`models/dl2.py`, `config/dl2.yaml`)
 
 Above the threshold u (the 90th percentile of each training fold, the same rule the H2 comparators use), a small
@@ -267,7 +295,6 @@ action. Every exclusion is counted step by step. Today the frame has 2,341 penal
 FinCEN 109); SEC is added once its amounts are extracted.
 
 **Not run on real folds yet.** `config/dl2.yaml` → `before_any_real_run` lists what is missing:
-- the gradient-boosted GPD comparator;
 - DL-1 predictions;
 - team agreement on the **DECISION** items: whether CFPB is excluded (it is not in the pre-registered list),
   whether restitution is excluded, whether aggregate amounts are excluded, and which four FRED macro series to use

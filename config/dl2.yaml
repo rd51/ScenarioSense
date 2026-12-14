@@ -56,7 +56,8 @@ outputs:
   mlflow_experiment: scenariosense-dl2
 
 before_any_real_run:
-  - "gradient-boosted GPD comparator (Velthoen et al. 2023) built - config/baselines.yaml H2 `not_yet_built`"
+  - "DONE 15 Dec 2026: gradient-boosted GPD comparator built (baselines/tail.py GbexGPD); its [S] settings still to be
+     checked against the paper / package before the H2 run"
   - "DL-1 predictions available for the US amount rows (basel_L1_dl1)"
   - "the DECISION items above agreed and the macro series amended into the prereg"
   - "prereg approved by the team (status `approved`), then the H2 harness runs all comparators on the same folds"

@@ -1,7 +1,7 @@
 """Classical baselines (S2 comparators). They define what 'better' means, so they are fixed before DL-1/2/3.
 
     text.py    H1  TF-IDF + linear SVM, Complement naive Bayes (translate-train)
-    tail.py    H2  unconditional GPD, GAM-GPD (xi constant, log sigma smooth in covariates), CPI adjustment
+    tail.py    H2  unconditional GPD, GAM-GPD (xi constant, log sigma smooth in covariates), gbex (boosted trees), CPI adjustment
     counts.py  H3  homogeneous and log-linear non-homogeneous Poisson processes, batch ties
     mix.py     H4  UAE-only and US un-weighted mixes, and the importance-reweighted mix (the method under test)
 

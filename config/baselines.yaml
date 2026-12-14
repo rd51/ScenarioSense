@@ -41,7 +41,29 @@ H2:   # "unconditional GPD (classical LDA)", "GAM-GPD (xi constant, log sigma sm
   gam:
     numeric_spline: {n_knots: 5, degree: 3}     # cubic B-spline per numeric covariate, knots at quantiles
     ridge_lambda: 1.0                           # L2 on the log-sigma coefficients (not the intercept)
-  not_yet_built: "gradient-boosted GPD (Velthoen et al. 2023, gbex) - before any DL-2 run"
+  gbex:   # gradient-boosted GPD (Velthoen, Dombry, Cai & Engelke 2023, Extremes 26:639-667; arXiv 2103.00808).
+          # Added 15 Dec 2026, before any baseline saw real data.
+          # [V] = read in the paper's text (arXiv HTML v2, Algorithm 1). [S] = from a summary of the unread
+          # sections - NOT verified; check against the paper / github.com/JVelthoen/gbex before the H2 run.
+    # [V] sigma and gamma are boosted directly (two tree sequences), starting at the unconditional GPD MLE;
+    # [V] each tree is fitted to the deviance derivative; its leaf value is a Newton step, clipped to |step| <= 1;
+    # [V] separate learning rates, depths and minimum leaf sizes per parameter; a subsample per iteration;
+    # [V] the number of trees B is chosen by cross-validated deviance (early stopping).
+    lambda_sigma: 0.01          # [S] paper default lambda_scale
+    lambda_ratio: 15            # [S] lambda_sigma / lambda_gamma (simulations used 15, application 7 or 12)
+    depth: {sigma: 2, gamma: 1} # [S] paper default (D_sigma, D_gamma)
+    min_leaf: {sigma: 10, gamma: 10}   # [S] the paper tunes it in [10, n/50]; fixed at the lower end here
+    subsample: 0.75             # [S] value used in the simulations
+    max_trees: 1000
+    cv_folds: 5                 # [S] random K-fold on deviance (the paper uses repeated K-fold)
+    sigma_floor: 1.0e-6         # ours: sigma is additive and the paper states no positivity safeguard; a fitted
+                                # sigma below floor * median exceedance is clipped and COUNTED in the fit report
+    xi_bounds: [-0.49, 2.0]     # ours: the same bounds as the GAM-GPD comparator and DL-2
+    scale: "exceedances divided by their training median (ours: makes the clip of 1 scale-free)"
+    deviations_from_paper:
+      - "constant threshold u (90th percentile of the training fold, as for every H2 comparator by the prereg);
+         the paper uses a covariate-dependent intermediate quantile (e.g. quantile random forests)"
+      - "single K-fold CV for B, not repeated; depths and leaf sizes fixed, not tuned"
 
 H3:   # "homogeneous Poisson", "non-homogeneous Poisson (log-linear in monthly z(t))"
   ties: "batch: same-day events of one regulator collapse to one event with mark = count (primary)"
