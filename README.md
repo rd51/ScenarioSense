@@ -98,6 +98,7 @@ data run. Individual steps:
 | `h1-eval status \| run [--dl1 RUN_DIR]` | H1: DL-1 vs its four baselines. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `h2-eval status \| run` | H2: DL-2 vs unconditional GPD, GAM-GPD and gbex on rolling-origin folds. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `h3-eval status \| run` | H3: DL-3 vs homogeneous and non-homogeneous Poisson at annual origins. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
+| `kind2-eval status \| run` | Kind-2 (auxiliary, not a hypothesis): the early-warning backtest against its baseline and the trivial policies. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `checklist validate [--strict] \| freeze \| status` | H5 expert checklist: check the team's file, freeze it (lock + SHA-256), show its state |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
 | `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
@@ -347,6 +348,32 @@ origin's ratio is reported). The exponential-kernel Hawkes comparator (prereg H3
 
 ```powershell
 .\.venv\Scripts\python.exe -m scenariosense h3-eval status
+```
+
+## Kind-2 evaluation: the early warning against its baseline (`eval/kind2.py`, `config/kind2_eval.yaml`)
+
+Kind-2 is **auxiliary, not a hypothesis** (prereg `kind2_early_warning`). The run decides nothing. It reports what
+the backtest shows.
+
+What the backtest does (`models.kind2.backtest`, unchanged):
+- **Origins:** annual, trained only on origins whose 90-day label window has closed.
+- **Threshold:** chosen to minimise 10 × missed + false alarms on a validation block.
+- **Comparison:** ROC-AUC of the model against the logistic baseline on lagged counts, with a moving-block CI of the
+  difference.
+
+What the runner adds:
+- **Gate:** real runs need the signed-off protocol. Synthetic runs take only flagged rows. UAE streams are refused.
+- **Data cut:** label windows must close by the prereg data cut (26 Nov 2026). Later events are Kind-3 only, and
+  the number dropped is reported.
+- **Per-stream report:** AUC, cost and recall per regulator, plus the share of origins whose surge bar is 0. That
+  share shows the config's known artifact: for a sparse stream, "surge" means "any event". A stream with fewer than
+  10 positive test origins (PROPOSED) gets no AUC, and says why.
+- **Alternative target:** `severe_penalty` is run beside the primary `surge` target, never instead of it.
+- **Reading:** "leading indicators add signal" only if the AUC-difference CI lies above 0; "useful as an alarm" only
+  if the model's expected cost beats the better of always-alarm and never-alarm.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense kind2-eval status
 ```
 
 ## H5 comparator: the expert checklist (`baselines/checklist.py`, `config/checklist/expert_checklist_v1.yaml`)

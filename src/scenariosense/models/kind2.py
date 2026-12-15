@@ -224,14 +224,16 @@ def _complete(panel: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
     return panel.dropna(subset=cols + ["y"])
 
 
-def backtest(panel: pd.DataFrame, cfg: dict | None = None, last_origin_year: int | None = None) -> dict:
+def backtest(panel: pd.DataFrame, cfg: dict | None = None, last_origin_year: int | None = None,
+             keep_rows: bool = False) -> dict:
+    """`keep_rows`: also return the scored test rows (stream, t, y, p_*, alarm_*) for per-stream reporting."""
     cfg = cfg or load_config()
     h, ratio = int(cfg["horizon_days"]), float(cfg["cost_missed_to_false_alarm"])
     bt = cfg["backtest"]
     sets = feature_sets(panel, cfg)
     panel = _complete(panel, sets["model"])                     # both models score the SAME rows
     last = last_origin_year or int(panel["t"].max().year)
-    per, pooled = [], {k: [] for k in ("t", "y", "baseline", "model", "alarm_baseline", "alarm_model")}
+    per, pooled = [], {k: [] for k in ("t", "stream", "y", "baseline", "model", "alarm_baseline", "alarm_model")}
     for year in range(bt["first_origin_year"], last + 1):
         T = pd.Timestamp(f"{year}-01-01")
         cut = T - pd.Timedelta(days=h)
@@ -258,10 +260,16 @@ def backtest(panel: pd.DataFrame, cfg: dict | None = None, last_origin_year: int
             pooled[name].extend(p.tolist())
             pooled[f"alarm_{name}"].extend(alarm.tolist())
         pooled["t"].extend(test["t"].tolist())
+        pooled["stream"].extend(test["stream"].tolist())
         pooled["y"].extend(y.tolist())
         per.append(row)
-    return {"per_origin": per, "pooled": _pooled(pooled, cfg), "features": sets,
-            "rows_scored": int(len(panel)), "config_sha256": config_sha256(), "status": "auxiliary - not a hypothesis"}
+    out = {"per_origin": per, "pooled": _pooled(pooled, cfg), "features": sets,
+           "rows_scored": int(len(panel)), "config_sha256": config_sha256(), "status": "auxiliary - not a hypothesis"}
+    if keep_rows:
+        out["rows"] = pd.DataFrame({"stream": pooled["stream"], "t": pooled["t"], "y": pooled["y"],
+                                    "p_baseline": pooled["baseline"], "p_model": pooled["model"],
+                                    "alarm_baseline": pooled["alarm_baseline"], "alarm_model": pooled["alarm_model"]})
+    return out
 
 
 def _pooled(d: dict, cfg: dict) -> dict:
