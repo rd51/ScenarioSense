@@ -381,6 +381,30 @@ def cmd_h1_eval(a) -> int:
     return 0
 
 
+def cmd_h2_eval(a) -> int:
+    """H2: DL-2 vs unconditional GPD, GAM-GPD, gbex on rolling-origin folds. `status` lists what a real run waits for;
+    `run` goes through open_protocol("real"), which refuses until the team has signed off the pre-registration."""
+    from .eval import h2
+    from .eval.harness import open_protocol
+
+    if a.action == "status":
+        r = h2.readiness()
+        _print(r)
+        return 0 if r["ready"] else 1
+    import pandas as pd
+
+    proto = open_protocol("real")
+    events = pd.read_parquet(h2.paths.EVENTS_PARQUET)
+    frame, info = h2.real_frame(h2.dl1_labels(events))
+    out = h2.run(proto, frame, progress=print)
+    out["frame"] = info
+    print("saved", h2.save(out))
+    if "hypothesis" in out["primary"]:
+        print("mlflow run", h2.log(out))
+    _print({"primary": {k: out["primary"].get(k) for k in ("outcome", "rule")}})
+    return 0
+
+
 def cmd_checklist(a) -> int:
     """H5 expert checklist: validate the team's file, freeze it (lock + SHA-256), or show its state."""
     from .baselines import checklist as C
@@ -538,6 +562,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("action", choices=["status", "run"])
     s.add_argument("--dl1", default=None, help="a DL-1 run directory (default: the latest full run for the current config)")
     s.set_defaults(fn=cmd_h1_eval)
+    s = sub.add_parser("h2-eval", help="H2 evaluation: status (what a real run waits for) | run (needs the approved prereg)")
+    s.add_argument("action", choices=["status", "run"])
+    s.set_defaults(fn=cmd_h2_eval)
     s = sub.add_parser("checklist", help="H5 expert checklist: validate [--strict] | freeze | status")
     s.add_argument("action", choices=["validate", "freeze", "status"])
     s.add_argument("--strict", action="store_true", help="also require it to be team-written and complete")

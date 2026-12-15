@@ -1,0 +1,44 @@
+# H2 evaluation runner (src/scenariosense/eval/h2.py). Written 15 Dec 2026, BEFORE any H2 run on real data.
+# The metric, threshold, minimum exceedances, decision rule and Kupiec test are the pre-registration's
+# (harness.decide_h2); this file only says how the folds and the four models are assembled.
+version: "1.0"
+
+data: "models.dl2.severity_frame (config/dl2.yaml data block, its DECISION items included) + entity, entity_is_named and date_precision from the event table for the folds"
+
+folds:
+  scheme: "eval.splits.rolling_origin_folds: annual origins, train on events dated before the origin, test on [origin, origin + 1y); group-by-institution (a test-fold institution's events are removed from that fold's training data)"
+  origins: null                              # null = every year with data after the first
+  min_exceedances: "prereg H2 (50 per training fold); smaller folds are reported 'insufficient tail data' and excluded"
+
+models:   # every model is fitted on the same training fold, at the same threshold (the fold's own quantile)
+  DL-2: "models.dl2.NeuralGPD (config/dl2.yaml: 5-seed ensemble, early stopping on the fold's last 20% by date)"
+  unconditional GPD: "baselines.tail.UnconditionalGPD"
+  GAM-GPD: "baselines.tail.GamGPD (xi constant; splines on the macro series, one-hot on the categoricals)"
+  gbex: "baselines.tail.GbexGPD (config/baselines.yaml H2.gbex; its [S] settings still to be checked)"
+
+covariates_for_comparators: >-
+  the same covariates DL-2 sees, with DL-2's missing-value rule: a numeric value missing in the fold is replaced by
+  the training-fold median, plus a categorical "<series>_missing" indicator. (The GAM's splines cannot take a
+  missing value, and a 0/1 indicator cannot be splined, so the indicator enters as a category.)
+
+thresholds:
+  primary: 0.90                              # prereg threshold_u
+  sensitivity: [0.85, 0.95]                  # prereg: reported, never decisive
+
+dl1_covariate:   # prereg covariate "Basel L1 (DL-1 predicted)"
+  input: "the event's published description as both title and text - US decision documents are not stored as text (only the amount sentence)"
+  status: DECISION                           # the team agrees this input before any H2 run
+  missing: "a real run refuses when no DL-1 prediction is supplied (DL-2's flag incomplete_covariates: not reportable as H2)"
+
+not_built:
+  - "UAE amounts, descriptive only (prereg H2 `uae`: PIT values under the fitted US model) - a separate report"
+
+outputs:
+  report: reports/h2_result.json             # real runs only; synthetic results are never saved or logged
+
+before_any_real_run:
+  - "TEAM DECISION: dl1_covariate.input"
+  - "TEAM: the DECISION items in config/dl2.yaml (regulators, amount kinds, aggregates, macro series by amendment)"
+  - "gbex [S] settings checked against the paper / package"
+  - "a full DL-1 run, then DL-1 predictions for the US penalty rows"
+  - "SEC amounts hand-checked (reports/us_amounts_handcheck.md), then build-events so SEC amounts enter the frame"

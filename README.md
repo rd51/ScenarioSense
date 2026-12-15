@@ -96,6 +96,7 @@ data run. Individual steps:
 | `kind2 frame \| smoke` | Kind-2 early warning: describe the real panel, or backtest on simulated data |
 | `overdispersion [--real]` | H3 prerequisite: simulated demo, or the real run once the pre-registration is approved |
 | `h1-eval status \| run [--dl1 RUN_DIR]` | H1: DL-1 vs its four baselines. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
+| `h2-eval status \| run` | H2: DL-2 vs unconditional GPD, GAM-GPD and gbex on rolling-origin folds. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `checklist validate [--strict] \| freeze \| status` | H5 expert checklist: check the team's file, freeze it (lock + SHA-256), show its state |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
 | `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
@@ -293,6 +294,32 @@ The runner assembles what the decision needs:
 `status` lists what a real run still waits for. Today that is the UAE gold labels, a full DL-1 run, the complete
 translation, the sign-off, and the two team decisions. `h1-eval run` goes through `open_protocol("real")`. It saves
 `reports/h1_result.json` and logs the decision as an MLflow evaluation run, which freezes the protocol.
+
+## H2 evaluation: DL-2 against its tail comparators (`eval/h2.py`, `config/h2_eval.yaml`)
+
+The decision is the pre-registered one, `harness.decide_h2`:
+- **Metric:** relative pinball-loss improvement at τ = 0.99 against the best comparator.
+- **Test:** the 95% bootstrap CI lower bound, stratified by fold, must be above 0, and the Kupiec test at 99% must
+  not reject. Both are computed on the pooled held-out folds.
+- **Fold rule:** folds with fewer than 50 training exceedances are excluded as "insufficient tail data".
+
+The runner assembles what the decision needs:
+- **Folds:** annual rolling origins with group-by-institution. An institution with events in a test year loses its
+  events from that fold's training data.
+- **Same footing for all four models:** DL-2, unconditional GPD, GAM-GPD and gbex are fitted on the same training
+  fold, at the same threshold (the fold's own 90th percentile).
+- **Same covariates:** the comparators see DL-2's covariates with DL-2's missing-value rule (the fold median plus
+  a missing indicator). The GAM's splines cannot take a missing value.
+- **Failures are reported:** a fit that fails is reported with its error, and its fold leaves the comparison.
+- **Sensitivity:** the 85th and 95th percentile thresholds are run as sensitivity checks, never decisive.
+
+A real run also needs DL-1's predictions for the "Basel L1 (DL-1 predicted)" covariate. US decision documents are
+not stored as text, so DL-1 reads each event's published description. That input is a **team decision** in the
+config. The UAE amounts' descriptive line (prereg H2 `uae`) is not built yet.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense h2-eval status
+```
 
 ## H5 comparator: the expert checklist (`baselines/checklist.py`, `config/checklist/expert_checklist_v1.yaml`)
 
