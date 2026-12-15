@@ -1,0 +1,2 @@
+# Hashed instruments must hash the same on every machine: keep them LF in every working copy.
+config/checklist/** text eol=lf

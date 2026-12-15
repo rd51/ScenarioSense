@@ -30,3 +30,15 @@ hand_check:
   sample: "20 documents with an extracted amount per regulator, numpy default_rng(seed=42)"
   metric: "precision = share whose amount matches the penalty the quoted sentence imposes, read by a person"
   report: reports/us_amounts_handcheck.md
+
+post_hoc:   # changes made AFTER the first extraction; the first-pass precision is reported before them
+  - version: "1.1"
+    date: 2026-12-14
+    trigger: "hand-check: FinCEN/U.S. Bank 2018 took the OCC's $75M quoted in the order; FinCEN's own $185M ('the penalty in this matter will be $185 million') was missed"
+    change: "the regulator's own-determination wording wins when present; a figure whose preceding 60 characters attribute it to another agency (OCC, FDIC, Federal Reserve, SEC, U.S. Attorney, DOJ, FINRA, state regulators) is excluded"
+    first_pass_precision: {CFPB: "20/20", FinCEN: "19/20"}
+    full_fincen_review: "after 1.1 all 120 FinCEN rows were read: Harmon Helix 2020 took a $57,317 per-violation rate (FinCEN imposed $60,000,000 'hereby imposes a penalty in the amount of'); SRVB and TD Bank 2013 had the right amount but quoted the OCC's sentence. Both wordings added to the own-determination list."
+  - version: "1.2"
+    date: 2026-12-14
+    trigger: "review of the CFPB extremes: Climb Credit page reads '$950,000 million in civil money penalties' (source typo) -> parsed as $950 billion"
+    change: "a figure written with thousands separators AND a scale word next to a penalty is withheld (amount None) and flagged source_scale_conflict(...) for a person to resolve; values are rounded to cents"

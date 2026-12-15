@@ -1,0 +1,31 @@
+# S6 serving (CLAUDE.md §3: FastAPI + DuckDB runs models live and serves no stored numbers; cron live data; Gradio
+# cockpit). Written 14 Dec 2026.
+version: "1.0"
+api:
+  host: 127.0.0.1                 # local only by default: there is no authentication layer yet
+  port: 8765
+  max_limit: 500                  # rows per list request
+  max_trigger_chars: 20000
+  orbit: 2                        # on-loop: the system drafts, a human committee decides; orbit 3 is refused
+store:
+  # read-only views over source tables; every row keeps its source_url
+  tables:
+    events: data/processed/events.parquet
+    uae_documents: data/processed/uae_documents.parquet
+  event_columns: [event_id, regulator, jurisdiction, action_date, date_precision, entity, action_type,
+                  is_enforcement, basel_L1_label, basel_L1_label_source, amount, currency, amount_usd, amount_kind,
+                  amount_source, description, source_url, source_sha256, quality_flags, is_synthetic]
+  amount_note: "amount as published by the regulator: a penalty (conduct / AML loss proxy), not an operational loss"
+  label_note: "basel_L1_label comes from basel_L1_label_source; rule-based labels are weak labels, not gold"
+committee:
+  decisions: [accept, accept_with_changes, reject, escalate, request_more_evidence]
+  audit_log: committee            # decisions go to their own hash-chained log, referring to the card record
+scheduler:
+  state: artifacts/scheduler/state.json
+  audit_log: scheduler
+  # each job runs `python -m scenariosense <args>` when due; collectors stop on HTTP 401/403/429 by design
+  jobs:
+    - {name: news_gdelt, args: [collect, gdelt], every_hours: 24}
+    - {name: macro, args: [collect, macro], every_hours: 168}
+    - {name: rebuild_events, args: [build-events], every_hours: 24, after: [news_gdelt, macro]}
+  never: [sec]                    # sends SEC_CONTACT_EMAIL to sec.gov: only ever run by hand, never on a schedule

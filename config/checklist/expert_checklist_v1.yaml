@@ -1,0 +1,96 @@
+# Expert checklist v1 - the H5 comparator "expert checklist: a fixed instrument written by the team BEFORE seeing
+# post-cutoff events (Basel L1/L2 + C 1/2026 articles), versioned and hashed" (prereg H5).
+#
+# THIS FILE IS A TEMPLATE. The structure and the Basel names are filled in; every expert field is EMPTY on purpose.
+# The team writes them - not the build, and not an LLM: a checklist written by the system it is compared against
+# would not be an independent baseline.
+#
+# How to fill it in:
+#   - For each Basel L1 entry (and, where the team wants finer detail, each L2 entry), list
+#       failure_paths  codes from config/annotation/failure_paths_v1.yaml (FP01..FP20, FP99)
+#       articles       CBUAE C 1/2026 article ids from config/jurisdictions/uae.yaml (e.g. "7", "8.9")
+#       questions      the control questions a risk analyst would ask (free text; shown on the checklist card)
+#     An L2 entry's lists are ADDED to its L1 entry's lists when the analyst picks that L2.
+#   - Optional `keyword_rules`: if a trigger's text contains any `any_of` phrase, its lists are added too.
+#   - Fill in authors and written_on, set status to `team_written`, then run
+#       python -m scenariosense checklist validate
+#       python -m scenariosense checklist freeze
+#     Freezing writes expert_checklist_v1.lock.json with the file's SHA-256. After that ANY change needs a v2 file.
+#   - Freeze BEFORE anyone on the team reads post-cutoff UAE test events (the prereg's condition).
+#
+# Basel L1 and L2 names: Basel II, Annex 9 (BCBS 2006). Codes are this project's (data/basel.py).
+
+version: 1
+status: template_not_written        # template_not_written -> team_written -> (frozen by the lock file)
+authors: []                         # team members who wrote it
+written_on: null                    # YYYY-MM-DD
+jurisdiction: UAE
+failure_paths_vocabulary: config/annotation/failure_paths_v1.yaml
+notes: ""
+
+event_types:
+  IF:
+    name: "Internal Fraud"
+    failure_paths: []
+    articles: []
+    questions: []
+    L2:
+      unauthorised_activity: {name: "Unauthorised Activity", failure_paths: [], articles: [], questions: []}
+      theft_and_fraud: {name: "Theft and Fraud", failure_paths: [], articles: [], questions: []}
+  EF:
+    name: "External Fraud"
+    failure_paths: []
+    articles: []
+    questions: []
+    L2:
+      theft_and_fraud: {name: "Theft and Fraud", failure_paths: [], articles: [], questions: []}
+      systems_security: {name: "Systems Security", failure_paths: [], articles: [], questions: []}
+  EPWS:
+    name: "Employment Practices and Workplace Safety"
+    failure_paths: []
+    articles: []
+    questions: []
+    L2:
+      employee_relations: {name: "Employee Relations", failure_paths: [], articles: [], questions: []}
+      safe_environment: {name: "Safe Environment", failure_paths: [], articles: [], questions: []}
+      diversity_discrimination: {name: "Diversity & Discrimination", failure_paths: [], articles: [], questions: []}
+  CPBP:
+    name: "Clients, Products & Business Practices"
+    failure_paths: []
+    articles: []
+    questions: []
+    L2:
+      suitability_disclosure_fiduciary: {name: "Suitability, Disclosure & Fiduciary", failure_paths: [], articles: [], questions: []}
+      improper_business_market_practices: {name: "Improper Business or Market Practices", failure_paths: [], articles: [], questions: []}
+      product_flaws: {name: "Product Flaws", failure_paths: [], articles: [], questions: []}
+      selection_sponsorship_exposure: {name: "Selection, Sponsorship & Exposure", failure_paths: [], articles: [], questions: []}
+      advisory_activities: {name: "Advisory Activities", failure_paths: [], articles: [], questions: []}
+  DPA:
+    name: "Damage to Physical Assets"
+    failure_paths: []
+    articles: []
+    questions: []
+    L2:
+      disasters_other_events: {name: "Disasters and other events", failure_paths: [], articles: [], questions: []}
+  BDSF:
+    name: "Business Disruption and System Failures"
+    failure_paths: []
+    articles: []
+    questions: []
+    L2:
+      systems: {name: "Systems", failure_paths: [], articles: [], questions: []}
+  EDPM:
+    name: "Execution, Delivery & Process Management"
+    failure_paths: []
+    articles: []
+    questions: []
+    L2:
+      transaction_capture_execution_maintenance: {name: "Transaction Capture, Execution & Maintenance", failure_paths: [], articles: [], questions: []}
+      monitoring_reporting: {name: "Monitoring and Reporting", failure_paths: [], articles: [], questions: []}
+      customer_intake_documentation: {name: "Customer Intake and Documentation", failure_paths: [], articles: [], questions: []}
+      customer_client_account_management: {name: "Customer/Client Account Management", failure_paths: [], articles: [], questions: []}
+      trade_counterparties: {name: "Trade Counterparties", failure_paths: [], articles: [], questions: []}
+      vendors_suppliers: {name: "Vendors & Suppliers", failure_paths: [], articles: [], questions: []}
+
+keyword_rules: []
+# e.g. - {id: KW01, any_of: ["exchange house", "remittance"], failure_paths: [...], articles: [...], questions: [...]}

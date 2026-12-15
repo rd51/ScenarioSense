@@ -144,7 +144,7 @@ def _cutoff_section() -> str:
         _md(pd.DataFrame(rows)),
         f"\n> **The UAE stays Tier A only if the latest LLM training cutoff is on or before "
         f"{s['latest_valid_cutoff']}.** UAE data runs to {s['data_through']}; the CBUAE stream thins out after "
-        "Aug 2025. Choosing a later-cutoff model needs more UAE events (DFSA/CBUAE PDF text, ADGM FSRA) or a "
+        "Aug 2025. Choosing a later-cutoff model needs more UAE events or a "
         "later evaluation date.\n",
         (f"Readiness matrix at the configured cutoff {conf} " if conf else
          "Readiness matrix as evaluated now (no cutoff set -> UAE undetermined; ")
@@ -288,6 +288,55 @@ def _covariates_section() -> str:
     return "\n".join(out)
 
 
+def _gaps_section() -> str:
+    """US document amounts, P-COLD translation, GDELT bulk history and the annotation kit - computed from the files."""
+    import json
+
+    out = []
+    usf = paths.PROCESSED_DIR / "us_amounts.parquet"
+    if usf.exists():
+        u = pd.read_parquet(usf)
+        g = u.groupby("regulator").agg(documents=("url", "size"), with_amount=("amount_usd", lambda x: int(x.notna().sum())),
+                                       multiple_penalties=("flags", lambda x: int(x.fillna("").str.contains("multiple").sum())),
+                                       source_scale_conflict=("flags", lambda x: int(x.fillna("").str.contains("scale_conflict").sum())),
+                                       ).reset_index()
+        out += ["**US civil-penalty amounts read from the regulators' own documents** (`amounts extract`, rules in "
+                "`config/us_amounts.yaml`; post-hoc rule changes are listed there with the first-pass precision). "
+                "A document with several distinct penalties gets no amount, only a flag. Hand-check sheet: "
+                "`reports/us_amounts_handcheck.md`. SEC releases are fetched by the user (fair-access User-Agent "
+                "carries their contact details): `python -m scenariosense amounts fetch sec`.\n", _md(g)]
+    else:
+        out.append("US document amounts: not extracted (`amounts fetch` + `amounts extract`).")
+    from .translate import CACHE, MT_MODEL, MT_REVISION, OUT as MT_OUT, SPOTCHECK
+
+    n_cache = sum(1 for _ in CACHE.open(encoding="utf-8")) if CACHE.exists() else 0
+    n_pc = len(pd.read_parquet(paths.PCOLD_PARQUET)) if paths.PCOLD_PARQUET.exists() else None
+    out.append(f"\n**P-COLD machine translation** ({MT_MODEL} @ {MT_REVISION[:8]}, pinned in prereg v1.5): "
+               f"{n_cache:,} of {n_pc if n_pc is not None else '?'} items translated"
+               + ("; complete, spot-check `" + str(SPOTCHECK.relative_to(paths.ROOT)).replace(chr(92), "/") +
+                  "` needs a bilingual reader." if MT_OUT.exists() else "; run in progress (`translate pcold` resumes)."))
+    gb = paths.RAW_DIR / "news_gdelt_events_daily.csv"
+    if gb.exists():
+        b = pd.read_csv(gb, usecols=["date", "country_iso3", "n_events"])
+        days = b["date"].nunique()
+        out.append(f"\n**GDELT 1.0 daily Events (bulk files, no key)** - GCC country-day aggregates by DATEADDED "
+                   f"(no look-ahead): {b['date'].min()} to {b['date'].max()}, {days:,} days, {len(b):,} rows, "
+                   f"countries {', '.join(sorted(b['country_iso3'].unique()))}. Candidate signals only, never a number "
+                   "on a card. The DOC 2.0 API still answers 429, so article-level history stays thin.")
+    q = paths.ANNOTATION_DIR / "uae_gold_queue.csv"
+    d = paths.ANNOTATION_DIR / "us_dev_queue.csv"
+    if q.exists():
+        qq = pd.read_csv(q, dtype=str, keep_default_na=False)
+        lab = int((qq.filter(like="a1_").ne("").any(axis=1)).sum()) if len(qq.filter(like="a1_").columns) else 0
+        out.append(f"\n**Gold-labelling kit**: UAE queue {len(qq)} actions "
+                   f"({', '.join(f'{k} {v}' for k, v in qq['regulator'].value_counts().items())}), {lab} labelled so far"
+                   + (f"; US dev queue {len(pd.read_csv(d))} actions (60 per regulator, seed 42)" if d.exists() else "")
+                   + ". Codes `config/annotation/failure_paths_v1.yaml`, guidelines `data/annotation/GUIDELINES.md` "
+                   "(both drafts pending team review); workflow `python -m scenariosense annotate export|import|check|"
+                   "agreement|finalise`.")
+    return "\n".join(out)
+
+
 def _inputs(raw_manifest: dict) -> str:
     rows = [{"File": v["file"], "Method": v["method"], "Collected": v["collected_on"], "Rows": v["rows"],
              "SHA-256": v["sha256"][:12] + "..."} for v in raw_manifest.get("files", {}).values()]
@@ -373,10 +422,11 @@ stream (`ssense_streamB_news_mena.csv`, 1,076 headlines per the inventory) is li
 
 1. **Penalties are not losses.** They are a conduct/AML proxy; {_pct((enf['basel_L1_label'] == 'CPBP').sum(), enf['basel_L1_label'].notna().sum())}
    of the weakly-labelled enforcement rows are CPBP.
-2. **Only {len(cb_amt)} UAE amounts** ({int((~cb_amt['amount_is_aggregate']).sum())} single-party). No UAE loss-distribution claim is made.
+2. **Only {len(cb_amt)} UAE amounts** ({int((~cb_amt['amount_is_aggregate']).sum())} single-party; {int(cb_amt['quality_flags'].fillna('').str.contains('tax_reporting_penalty').sum())} are
+   ADGM FSRA CRS/FATCA tax-reporting penalties, a separate stratum). No UAE loss-distribution claim is made.
 3. **VARA: {vara_lic} of {len(vara)}** actions involve unlicensed activity, i.e. licensing breaches rather than
    operational failures.
-4. **UAE precedent corpus:** the spec says 254. This build has {len(ev[ev['regulator'].isin(UAE_REGULATORS)])} rows after
+4. **UAE precedent corpus:** the spec says 254 (CBUAE, DFSA, VARA); ADGM FSRA (87 listed) was added 14 Dec 2026. This build has {len(ev[ev['regulator'].isin(UAE_REGULATORS)])} rows after
    dropping {sum((manifest.get('exact_duplicates_dropped') or {}).values())} exact duplicates, of which **{len(uae)} are distinct enforcement actions**.
 5. **US row counts** (previously "TBC"): {', '.join(f"{r} {len(us[us['regulator'] == r]):,}" for r in ORDER if r in set(us['regulator']))}
    enforcement rows in this build{('; not yet collected: ' + ', '.join(missing_sources)) if missing_sources else ''}.
@@ -396,18 +446,20 @@ stream (`ssense_streamB_news_mena.csv`, 1,076 headlines per the inventory) is li
 
 {_documents_section()}
 
-## 13. Next data tasks
+## 13. Data gaps closed on 14 Dec 2026, and what is left
 
-- Weak Basel labels still run on titles only; the document text is not used for them (the keyword rules fire on
-  boilerplate in 30-page notices). DL-1 / baselines should read the text instead.
-- Team decision: whether the recovered UAE amounts (NO-GO pilot) widen the small-sample severity check.
-- Gold annotation of UAE actions: `data/annotation/uae_gold_queue.csv` (2 annotators + adjudication; weak labels
-  are deliberately hidden from annotators).
-- Extract penalty amounts from the SEC litigation-release texts (H2 severity data); collect ADGM FSRA notices.
-- News history beyond GDELT's 3-month API window (bulk Events/GKG files or an arrangement with GDELT) if Kind-2
-  backtests need news features; until then re-run `collect gdelt` at least every 3 months.
-- CBUAE C 1/2026 article index verified against the Rulebook text (13 Dec 2026); confirm the issue date and
-  Notice 4047 against a primary source.
+{_gaps_section()}
+
+## 14. Next data tasks
+
+- **SEC amounts (user step):** `python -m scenariosense amounts fetch sec`, then `amounts extract` and `build-events`.
+  12,038 SEC rows have no amount until then.
+- **Gold annotation (team):** two annotators on the UAE queue, then agreement + adjudication + `annotate finalise`.
+  The failure-path codes, guidelines and US dev queue are drafts awaiting team review.
+- **MT spot-check (bilingual reader):** `reports/mt_spotcheck.md` once the translation run finishes.
+- Weak Basel labels still run on titles only; DL-1 and the baselines should read the document text instead.
+- News: the GDELT DOC API is rate-limited (429); article-level history needs re-running `collect gdelt` every 3 months.
+- CBUAE C 1/2026: confirm the issue date and Notice 4047 against a primary source.
 """
     paths.DATA_CARD.write_text(card, encoding="utf-8")
     return str(paths.DATA_CARD)

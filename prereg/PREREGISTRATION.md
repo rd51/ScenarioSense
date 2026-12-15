@@ -2,11 +2,11 @@
 
 > Generated from `prereg/preregistration.yaml` (the authoritative file). Do not edit by hand.
 
-**Locked** v1.5 at 2026-12-14T12:50:06+00:00 - SHA-256 `30235bd7d800036c065a7e2790be2316b8ea91bf60164d151f5ad5358afa53b5`
+**Locked** v1.6 at 2026-12-14T20:36:28+00:00 - SHA-256 `35f8360846da8282eaaa9f6b409248df387aea2eb2d74b46dbc1e29055909238`
 
 ## Protocol
 
-- **version**: 1.5
+- **version**: 1.6
 - **title**: ScenarioSense UAE - hypotheses H1-H6c, metrics, thresholds, splits, comparators
 - **drafted**: 2026-12-09
 - **authority**: CLAUDE.md §9 + Technical Specification §6-7; this file wins on operational detail
@@ -112,7 +112,7 @@
   - pinball loss at tau = 0.95
   - VaR(99%) exceedance count
 - **decision_rule**: lower bound of 95% bootstrap CI of the relative improvement vs the best comparator > 0 AND Kupiec POF test at 99% not rejected (alpha = 0.05) on pooled held-out folds
-- **uae**: v1.5: the UAE amounts (95 after the 14 Dec 2026 document pass: CBUAE title 13, CBUAE document 14, DFSA document 68; was 13) are reported descriptively only (PIT values under the fitted US model); aggregate, per-entity, suspended and appeal amounts are flagged in the event table; no UAE loss-distribution claim (L3)
+- **uae**: v1.6: the UAE amounts (176 after ADGM FSRA was added on 14 Dec 2026: CBUAE title 13, CBUAE document 14, DFSA document 68, FSRA document 81, of which 49 are CRS/FATCA tax-reporting penalties reported as a separate stratum; was 95 in v1.5, 13 before) are reported descriptively only (PIT values under the fitted US model); aggregate, per-entity, suspended and appeal amounts are flagged in the event table; no UAE loss-distribution claim (L3)
 
 ### H3 - Enforcement events self-excite (Transformer Hawkes beats Poisson)
 

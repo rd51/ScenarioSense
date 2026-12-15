@@ -47,6 +47,13 @@ class HomogeneousPoisson:
         self.config_sha256 = config_sha256()
         return self
 
+    def compensator(self, start, end, z: pd.DataFrame | None = None) -> float:
+        """Expected number of events on [start, end)."""
+        return self.rate * max(_days(start, end), 0.0)
+
+    def log_intensity(self, times: pd.Series, z: pd.DataFrame | None = None) -> np.ndarray:
+        return np.full(len(times), np.log(self.rate))
+
     def loglik_terms(self, times: pd.Series, start, end) -> np.ndarray:
         n = len(times)
         comp = self.rate * _days(start, end)
@@ -103,6 +110,16 @@ class LogLinearPoisson:
     def intensity(self, times: pd.Series, z: pd.DataFrame) -> np.ndarray:
         months = pd.to_datetime(times).dt.to_period("M")
         return np.exp(self.b0 + self._z(z[self._cols], months) @ self.b)
+
+    def compensator(self, start, end, z: pd.DataFrame) -> float:
+        """Expected number of events on [start, end): sum over months of lambda(month) * days in the window."""
+        if pd.Timestamp(end) <= pd.Timestamp(start):
+            return 0.0
+        m = self._monthly(pd.Series([], dtype="datetime64[ns]"), start, end)
+        return float(np.sum(np.exp(self.b0 + self._z(z[self._cols], m.index) @ self.b) * m["days"]))
+
+    def log_intensity(self, times: pd.Series, z: pd.DataFrame) -> np.ndarray:
+        return np.log(self.intensity(times, z))
 
     def loglik_terms(self, times: pd.Series, start, end, z: pd.DataFrame) -> np.ndarray:
         n = len(times)

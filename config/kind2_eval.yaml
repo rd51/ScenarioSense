@@ -1,0 +1,31 @@
+# Kind-2 evaluation runner (src/scenariosense/eval/kind2.py). Written 15 Dec 2026, BEFORE any Kind-2 run on real data.
+# AUXILIARY - not a hypothesis (prereg kind2_early_warning). There is no "supported / not supported": the run reports
+# ROC-AUC, expected cost and recall against the pre-registered baseline and the trivial policies. The model, target,
+# features and backtest scheme are config/kind2.yaml's; this file says how the evaluation is assembled and reported.
+version: "1.0"
+
+data:
+  events: "data/processed/events.parquet, through models.kind2.event_streams (US regulators only)"
+  data_cut: "prereg protocol.data_cut (2026-11-26): label windows must close by it; later events are Kind-3 only"
+  indicators: "data/processed/covariates_daily.parquet (as-of; real_time: true series only)"
+
+targets:
+  primary: surge                 # config/kind2.yaml target.kind default (a DECISION there)
+  alternative: severe_penalty    # the other built definition, reported beside it, never instead of it
+
+report:
+  pooled: "AUC model vs baseline with the moving-block CI of the AUC difference; expected cost (10*FN + FP) vs the
+           baseline and the always-alarm / never-alarm policies; recall at the cost-minimising threshold"
+  per_stream: "the same per regulator, plus the share of origins whose surge bar is 0 (config/kind2.yaml KNOWN
+               ARTIFACT: for a sparse stream 'surge' means 'any event') - a stream with too few positives or one class
+               is reported as such, not scored"
+  min_positives_per_stream: 10   # PROPOSED: fewer positive test origins than this -> AUC not reported for the stream
+  reading: "descriptive: 'leading indicators add signal' only if the AUC-difference CI lies above 0; 'useful as an
+            alarm' only if the model's expected cost is below the best trivial policy's"
+
+outputs:
+  report: reports/kind2_result.json   # real runs only; synthetic results are never saved or logged
+
+before_any_real_run:
+  - "TEAM: the DECISION items in config/kind2.yaml (target definition, minimum surge bar, leading-indicator list by amendment)"
+  - "TEAM: agree min_positives_per_stream (PROPOSED)"

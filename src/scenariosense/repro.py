@@ -32,6 +32,16 @@ def seed_everything(seed: int | None = None) -> int:
     return seed
 
 
+TEXT_HASH_METHOD = "sha256 of the file with CRLF -> LF"
+
+
+def sha256_text_file(path: Path) -> str:
+    """SHA-256 of a TEXT file with line endings normalised to LF. Use it for hashed instruments (pre-registration,
+    configs): git's core.autocrlf rewrites working copies to CRLF on some machines, and a raw-byte hash would then
+    differ between teammates for identical content."""
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:

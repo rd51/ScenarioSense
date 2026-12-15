@@ -82,11 +82,13 @@ regulatory:
     note: "Resolved 13 Dec 2026: the rule appears only in Art. 8.9 (defined in 1.17). Art. 17 is Enforcement & Sanctions; no clause of Art. 17 concerns data residency."
 
 evidence:
-  precedent_regulators: [CBUAE, DFSA, VARA]
-  documented_precedent_count: 254
-  documented_monetary_amounts: 95   # 14 Dec 2026: 13 CBUAE title amounts + 82 from the regulators' own documents
-                                    # (14 CBUAE press releases, 68 DFSA notices); see reports/document_pass_2026-12-14.md
-  note: "FSRA (ADGM) enforcement notices are not collected yet. UAE events are retrieval precedents (L1) and test-only (L3): they never train a severity tail."
+  precedent_regulators: [CBUAE, DFSA, VARA, FSRA]
+  documented_precedent_count: 341   # regulator listings: CBUAE 61 + DFSA 147 + VARA 46 (the spec's 254) + ADGM FSRA 87
+                                    # (collected 14 Dec 2026). events.parquet keeps 332 distinct enforcement actions.
+  documented_monetary_amounts: 176  # 14 Dec 2026: 13 CBUAE title amounts + 163 from the regulators' own documents
+                                    # (14 CBUAE press releases, 68 DFSA notices, 81 FSRA notices); FSRA amounts were
+                                    # read with post-hoc FSRA-only rules, every one hand-checked (documents.py).
+  note: "49 of the 81 FSRA amounts are CRS/FATCA tax-reporting penalties (flag tax_reporting_penalty) - administrative reporting fines, not conduct/AML losses; any UAE severity summary must report them separately. UAE events are retrieval precedents (L1) and test-only (L3): they never train a severity tail."
 
 readiness:
   exposure: Full
@@ -99,5 +101,4 @@ open_items:
   - "Confirm the issue date (3 Feb 2026) and Notice CBUAE/BIS-RD/2026/4047 against a primary source (Official Gazette / CBUAE notice); only secondary sources so far"
   - "Check whether CBUAE has issued the 'accompanying Standards' referred to in Art. 17.1"
   - "DFSA CP 170 (operational resilience) - consulted Mar-May 2026, final rules not yet in force (secondary source only)"
-  - "Collect ADGM FSRA enforcement notices"
   - "Source an asset_concentration figure"

@@ -44,6 +44,15 @@ _OTHER = re.compile(rf"(disgorgement|restitution|redress|prejudgment interest|co
                     rf"{_AMT}\s+(?:in\s+)?(disgorgement|restitution|redress|consumer relief)", re.I)
 _EXCLUDE = re.compile(r"up to|maximum|not to exceed|per day|per violation|credit|suspend|waive|offset|\bwould\b", re.I)
 _SENT = re.compile(r"(?<=[.;])\s+(?=[A-Z(])")
+# post-hoc v1.1 (14 Dec 2026, after the hand-check found FinCEN/U.S. Bank: OCC's $75M taken, FinCEN's own $185M missed):
+# the regulator's own determination wins; a figure the words just before attribute to ANOTHER agency is excluded.
+_OWN = re.compile(rf"(?:penalty in this matter (?:will be|is|of)|determined that the (?:appropriate )?penalty in this "
+                  rf"matter is|is imposing a civil money penalty of|determined to impose a civil money penalty of|"
+                  rf"determined that a civil money penalty in the amount of|hereby imposes a (?:civil money )?penalty "
+                  rf"in the amount of)\s+{_AMT}",
+                  re.I)
+_OTHER_AGENCY = re.compile(r"\b(?:the OCC|OCC|FDIC|Federal Reserve|Board of Governors|the SEC|U\.S\. Attorney|"
+                           r"Department of Justice|DOJ|FINRA|state regulators?)\b[^.$]{0,40}$", re.I)
 
 
 def load_spec() -> dict:
@@ -51,7 +60,7 @@ def load_spec() -> dict:
 
 
 def _value(num: str, scale: str | None) -> float:
-    return float(num.replace(",", "")) * {"million": 1e6, "billion": 1e9}.get((scale or "").lower(), 1.0)
+    return round(float(num.replace(",", "")) * {"million": 1e6, "billion": 1e9}.get((scale or "").lower(), 1.0), 2)
 
 
 def extract_penalty(text: str) -> dict:
@@ -60,11 +69,14 @@ def extract_penalty(text: str) -> dict:
     floor = load_spec()["amount_rule"]["min_plausible_usd"]
     found: list[tuple[float, str]] = []
     other: list[float] = []
+    # "$950,000 million" (CFPB Climb Credit page): a full figure AND a scale word cannot both be right - withhold, flag
+    scale_conflict = [m.group(0) for m in re.finditer(r"\$\s?\d{1,3}(?:,\d{3})+\s*(?:million|billion)\b", text, re.I)
+                      if re.search(r"(?i)penalt", text[m.end():m.end() + 60] + text[max(0, m.start() - 60):m.start()])]
     for sent in _SENT.split(text):
         for pat in (_P1, _P2):
             for m in pat.finditer(sent):
                 start = m.start(1) if pat is _P2 else sent.rfind("$", 0, m.end())
-                if _EXCLUDE.search(sent[max(0, start - 60):start]):
+                if _EXCLUDE.search(sent[max(0, start - 60):start]) or _OTHER_AGENCY.search(sent[max(0, start - 60):start]):
                     continue
                 v = _value(m.group(1), m.group(2))
                 if v >= floor:
@@ -72,9 +84,15 @@ def extract_penalty(text: str) -> dict:
         for m in _OTHER.finditer(sent):
             num, scale = (m.group(2), m.group(3)) if m.group(2) else (m.group(4), m.group(5))
             other.append(_value(num, scale))
+    own = [(_value(m.group(1), m.group(2)), sent.strip()) for sent in _SENT.split(text) for m in _OWN.finditer(sent)
+           if not _EXCLUDE.search(sent[max(0, m.start(1) - 60):m.start(1)])]
+    if own:
+        found = [x for x in found if x[0] == own[0][0]] or [own[0]]
     distinct = sorted({v for v, _ in found})
     out = {"amount": None, "all_penalties": distinct, "other_amounts": sorted(set(other)), "sentence": None,
            "flags": []}
+    if own:
+        out["flags"].append("own_determination")
     if len(distinct) == 1:
         out["amount"] = distinct[0]
     elif len(distinct) > 1 and abs(distinct[-1] - sum(distinct[:-1])) < 0.5:
@@ -82,8 +100,13 @@ def extract_penalty(text: str) -> dict:
         out["flags"].append("total_of_components")
     elif len(distinct) > 1:
         out["flags"].append("multiple_penalty_amounts")
+    if scale_conflict:
+        out["amount"] = None
+        out["flags"].append("source_scale_conflict(" + "|".join(scale_conflict) + ")")
     if out["amount"] is not None:
-        out["sentence"] = next(s for v, s in found if v == out["amount"])[:600]
+        out["sentence"] = next((s for v, s in own if v == out["amount"]), None) or \
+            next(s for v, s in found if v == out["amount"])
+        out["sentence"] = out["sentence"][:600]
     return out
 
 
@@ -115,6 +138,20 @@ def fetch(regulator: str, limit: int | None = None, session=None, sleep: Callabl
     idx_f = DOC_DIR / regulator / "_index.csv"
     idx = pd.read_csv(idx_f) if idx_f.exists() else pd.DataFrame(columns=["url", "file", "http_status", "bytes",
                                                                               "sha256", "fetched_at"])
+    # provenance for pages cached by an interrupted run (the index is saved every 25 pages): hash them now
+    have = set(idx["url"]) if len(idx) else set()
+    back = []
+    for u in urls:
+        f = doc_path(regulator, u, src["kind"])
+        if u not in have and f.exists():
+            data = f.read_bytes()
+            back.append({"url": u, "file": f.name, "http_status": "200-backfilled", "bytes": len(data),
+                         "sha256": hashlib.sha256(data).hexdigest(),
+                         "fetched_at": dt.datetime.fromtimestamp(f.stat().st_mtime, dt.timezone.utc)
+                         .isoformat(timespec="seconds")})
+    if back:
+        idx = pd.concat([idx, pd.DataFrame(back)], ignore_index=True)
+        idx.to_csv(idx_f, index=False)
     got = failed = 0
     for k, url in enumerate(todo):
         if k:
@@ -131,7 +168,9 @@ def fetch(regulator: str, limit: int | None = None, session=None, sleep: Callabl
                 raise RuntimeError(f"{regulator}: HTTP {r.status_code} at {url} - stopped, not worked around")
             ok = r.status_code == 200 and (src["kind"] != "pdf" or r.content[:4] == b"%PDF")
             if ok:
-                f.write_bytes(r.content)
+                tmp = f.with_name(f.name + ".part")                 # atomic: an interrupted run leaves no half page
+                tmp.write_bytes(r.content)
+                tmp.replace(f)
                 rec.update(bytes=len(r.content), sha256=hashlib.sha256(r.content).hexdigest())
                 got += 1
             else:
@@ -184,7 +223,7 @@ def extract(regulators=("FinCEN", "CFPB", "SEC")) -> dict:
                                      "all_penalties", "other_amounts", "sentence", "flags"])
     OUT.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(OUT, index=False)
-    summary = (df.assign(has=df.amount_usd.notna(), multi=df.flags.str.contains("multiple"))
+    summary = (df.assign(has=df.amount_usd.notna(), multi=df["flags"].str.contains("multiple"))
                .groupby("regulator").agg(documents=("url", "size"), with_amount=("has", "sum"),
                                          multiple_flagged=("multi", "sum")).to_dict("index"))
     return {"file": str(OUT.relative_to(paths.ROOT)), "by_regulator": summary,

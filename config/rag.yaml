@@ -1,0 +1,69 @@
+# S3 retrieval + evidence gate. Written 14 Dec 2026 before the first index build; every index records this file's
+# SHA-256. Change it only with a note in `changes:`.
+version: "1.0"
+seed: 42
+
+embedding:
+  id: sentence-transformers/all-MiniLM-L6-v2        # CLAUDE.md §10: "a local sentence-transformer/MiniLM"
+  revision: 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+  license: Apache-2.0
+  local_dir: data/external/embed/all-MiniLM-L6-v2@1110a243
+  files: [1_Pooling/config.json, config.json, config_sentence_transformers.json, model.safetensors, modules.json,
+          sentence_bert_config.json, special_tokens_map.json, tokenizer.json, tokenizer_config.json, vocab.txt]
+  normalize: true                                   # cosine similarity = dot product
+  batch_size: 64
+  threads: 4                                        # shared build machine; affects speed only
+  max_seq_length: 256                               # word pieces; chunks are sized to fit
+  note: "English model. Arabic text in CBUAE releases is not embedded meaningfully (the lexical channel still matches it)."
+
+chunking:
+  words: 160                                        # ~210 word pieces, under max_seq_length
+  overlap: 40
+  min_words: 8
+
+collections:
+  uae_precedents: >-
+    UAE enforcement actions (CBUAE, DFSA, VARA, ADGM FSRA): the regulator's own decision document when its text has
+    >= 500 characters, else the event description. Retrieval precedents (transfer layer L1) - the card's grounding.
+  us_precedents: >-
+    US enforcement actions (OCC, FRB, SEC, CFPB, FinCEN) - one chunk per event description. Training-domain
+    precedents for failure paths; never a source for a UAE number.
+  regulation: >-
+    CBUAE C 1/2026 Operational Risk Management Regulation. Full text if a saved copy exists in
+    data/raw/documents/CBUAE_RULEBOOK/ (the Rulebook answers HTTP 403 to automated clients, so it is not fetched);
+    otherwise the article index in config/jurisdictions/uae.yaml - titles verified against the primary text on
+    13 Dec 2026, sub-clause summaries in the project's own words (source_kind regulation_index).
+
+retrieval:
+  k: 8
+  candidates_per_channel: 50
+  dense: "cosine on normalised MiniLM embeddings, exact search over every admissible chunk (no approximate index)"
+  lexical: {analyzer: word, ngram_range: [1, 2], min_df: 2, sublinear_tf: true, lowercase: true}
+  fusion: {method: reciprocal_rank, k: 60}          # score = sum over channels of 1 / (60 + rank)
+  max_chunks_per_event: 2                           # one long notice cannot fill the whole result list
+  why_exact: >-
+    The corpus is tens of thousands of chunks: exact NumPy search takes milliseconds, needs no FAISS/Chroma
+    dependency, and makes the pre-registered time guard an exact mask instead of an approximate filter.
+
+guard:   # prereg leakage_guards.rag: "when evaluating event e, the retrieval corpus contains only events dated before e, excluding e itself"
+  rule: "a precedent chunk is admissible at as_of iff the LAST day its date could denote is before as_of (strictly)"
+  month_precision: "a month-precision action counts as dated on the last day of that month (prereg splits.date_precision)"
+  undated: "a precedent chunk with no date is NOT admissible when as_of is set"
+  exclude_self: "chunks of event e AND every chunk sharing e's source document (same source_url) are removed"
+  regulation: >-
+    regulation chunks are admissible at any as_of: mapping an older event to C 1/2026 asks which current article
+    would govern the failure (config/jurisdictions/uae.yaml, article_index.note), not which article was breached.
+
+evidence_gate:   # CLAUDE.md §2.3 "no claim on a card without a retrievable source"; §2.5 "every number ... from a fitted model"
+  claim_needs: "at least one citation to an admissible chunk, or a reference to a fitted-model output"
+  quote: "a cited factual claim carries a quote that appears verbatim (case and whitespace normalised) in a cited chunk"
+  numbers: >-
+    every number in a claim's text appears in its verbatim quote, or equals (within display rounding) a value of the
+    fitted-model output it references; article references (Art. 8.9) are checked as articles, not as numbers
+  articles: "a cited C 1/2026 article must exist in the UAE article index with status confirmed"
+  support: "a lexical-overlap score between claim and quote is reported, never used to pass a claim (support is annotator-verified, prereg H5 traceability)"
+
+outputs:
+  dir: data/processed/rag                           # git-ignored: chunks.parquet, dense.npy, manifest.json
+
+changes: []

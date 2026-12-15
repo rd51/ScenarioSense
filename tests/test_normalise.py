@@ -62,10 +62,13 @@ def test_cbuae_title_amounts_are_the_documented_13_and_all_confirmed(events):
 def test_uae_amounts_come_from_titles_or_the_regulators_own_documents(events):
     uae = events[events["regulator"].isin(schema.UAE_REGULATORS) & events["amount"].notna()]
     assert set(uae["amount_source"]) <= {"title", "document"}
-    assert set(uae["regulator"]) <= {"CBUAE", "DFSA"}                     # VARA publishes none
+    assert set(uae["regulator"]) <= {"CBUAE", "DFSA", "FSRA"}             # VARA publishes none
     doc = uae[uae["amount_source"] == "document"]
     assert (doc.loc[doc.regulator == "DFSA", "currency"] == "USD").all()
     assert (doc.loc[doc.regulator == "CBUAE", "currency"] == "AED").all()
+    fsra = doc[doc.regulator == "FSRA"]
+    assert set(fsra["currency"]) <= {"AED", "USD"}                       # Final Notices in USD, CRS/FATCA in AED
+    assert (fsra.loc[fsra.quality_flags.str.contains("tax_reporting_penalty", na=False), "currency"] == "AED").all()
     assert (doc["amount_kind"] == "penalty").all() and (doc["amount"] >= 1000).all()
     assert doc["source_url"].str.match(r"^https?://").all()
     assert (uae["domain_role"] == schema.DOMAIN_ROLE_UAE).all()          # still test-only (L3)

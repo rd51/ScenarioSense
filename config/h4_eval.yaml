@@ -1,0 +1,49 @@
+# H4 evaluation runner (src/scenariosense/eval/h4.py). Written 15 Dec 2026, BEFORE any H4 run on real data.
+# The metric (JSD base 2, predicted vs realised Basel L1 mix of UAE gold events), the comparators (UAE-only with
+# Laplace alpha = 1; US un-weighted), the weights (p_UAE(sector) / p_US(sector), Laplace 1, cap 10, ESS reported) and
+# the decision rule (each difference's 95% bootstrap CI entirely below 0) are the prereg's (harness.decide_h4,
+# baselines.mix). This file says what the prereg leaves open.
+version: "1.0"
+
+classes: "data.basel.BASEL_L1 (the 7 Basel L1 codes)"
+
+realised: "UAE gold labels (data/annotation/uae_gold.parquet, gold_basel_L1) of events in [origin, data cut]"
+
+us_labels:   # the prereg says "US/EU structure" but not where the US Basel L1 labels come from
+  source: null                      # TEAM DECISION: dl1_predicted | weak_keyword_v1 - a real run refuses while null
+  options:
+    dl1_predicted: "DL-1's prediction from each event's published description (as config/h2_eval.yaml dl1_covariate)"
+    weak_keyword_v1: "the events table's basel_L1_label (weak keyword rules; ambiguous rows reported). These are an
+                      INPUT to the predicted mix here, never test labels (prereg leakage_guards.weak_labels)"
+
+uae_exposure:   # p_UAE(sector) in the weights
+  source: "sector mix of ALL UAE events (CBUAE, DFSA, FSRA, VARA; gold or not) dated before the origin"   # PROPOSED
+  why: "no look-ahead: the sectors of the realised events are not used to predict their own mix. The jurisdiction
+        profile's institution_type_mix (config/jurisdictions/uae.yaml) is derived from the same events, all dates"
+
+origins:
+  primary: "2024-01-01"             # PROPOSED: one origin decides; test = UAE gold events from it to the data cut
+  why_primary: "UAE events cluster after 2019 (data card); 2024-01-01 leaves earlier UAE events for the UAE-only
+                comparator and the exposure mix, and most UAE events after it for the test. Fixed before any label is read"
+  descriptive: [2021, 2022, 2023, 2025]   # annual origins (1 Jan), each test = [origin, origin + 1y); reported, never decisive
+
+reported_alongside:
+  - "weights by sector, sectors at the cap, effective sample size"
+  - "UAE sectors with no US events before the origin (the weights cannot move mass there - a support gap)"
+  - "the stability assumption: within-sector JSD of US vs UAE type mixes (baselines.mix.stability_jsd), on UAE gold
+     events BEFORE the origin and on all gold events (diagnostic)"
+  - "severity scale parameter: not applicable to the mix (prereg: DL-2 transfer only)"
+
+power_note: >-
+  On simulated data (eval.h4.simulate: ~360 UAE test events, the transfer assumption true by construction) the
+  decision flipped across seeds - 2 of 3 supported with ~30 earlier UAE events, 1 of 3 with ~300. The UAE-only
+  comparator's CI straddles 0 at these sizes. A null on real data may be low power, not a failed transfer; report it
+  as such (CLAUDE.md: report the nulls).
+
+outputs:
+  report: reports/h4_result.json    # real runs only; synthetic results are never saved or logged
+
+before_any_real_run:
+  - "TEAM DECISION: us_labels.source"
+  - "TEAM: agree uae_exposure.source and origins.primary (both PROPOSED)"
+  - "UAE gold labels finalised (annotate check / agreement / finalise)"

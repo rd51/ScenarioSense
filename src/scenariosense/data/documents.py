@@ -59,6 +59,17 @@ _OPERATIVE = [
 # the currency (AED) is the CBUAE's own title's; validated by the spec's title-amount check.
 _BARE = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?\s*(?:million|billion))"
 _CBUAE_BARE = rf"\bimpos(?:es|ed)\b[^.]{{0,120}}?(?:financial (?:sanctions?|penalty|penalties)|fines?)\b[^.\d]{{0,60}}?(?:of|amounting to|amount)\s+(?:amount\s+)?{_BARE}"
+# ADGM FSRA notices (added 14 Dec 2026 AFTER the FSRA pass first ran - post-hoc, FSRA only, every amount hand-checked):
+# they say plain "penalty" ("decided to impose a penalty of AED 24,000") and write bare "$5,000".
+_FSRA_CUR = r"(USD\$?|US\$|\$|AED)"
+_FSRA_RULES = [
+    ("fsra_impose_penalty", rf"(?:decided to:?|hereby)\s+(?:[a-z]\.\s+)?impose\b[^.]{{0,160}}?\b(?:financial\s+)?penalt(?:y|ies)\b[^.]{{0,40}}?{_FSRA_CUR}\s?{_NUM}"),
+    ("fsra_impose_on", rf"\bimpose on\b[^$]{{0,120}}?\ba financial penalty of\s+{_FSRA_CUR}\s?{_NUM}"),
+    ("fsra_total_penalty", rf"\btotal penalt(?:y|ies)(?:/administrative fees)? imposed by the FSRA on\b[^.]{{0,60}}?\bis\s+{_FSRA_CUR}\s?{_NUM}"),
+]
+# FSRA-only vetoes (post-hoc, 14 Dec 2026 hand-check): a dated narrative of an EARLIER action, or a statutory schedule
+_FSRA_VETO = re.compile(r"\bon \d{1,2} \w+ \d{4},? the (?:regulator|fsra) imposed|shall apply for every|up to a maximum", re.I)
+_FSRA_EACH = re.compile(rf"penalty of\s+{_FSRA_CUR}\s?{_NUM}", re.I)
 _PRE_DISCOUNT = rf"would have imposed\b[^.]{{0,80}}?{_CUR}\s?{_NUM}"
 
 
@@ -72,7 +83,7 @@ def _norm(t: str) -> str:
 
 def _currency(c: str) -> str:
     c = c.upper().rstrip(".")
-    return "USD" if c.startswith("US") else "AED"
+    return "USD" if c.startswith("US") or c == "$" else "AED"
 
 
 def _value(num: str, mult: str | None) -> float:
@@ -111,6 +122,8 @@ def extract_amount(text: str, regulator: str | None = None) -> dict:
         for m in re.finditer(pat, t, flags=re.I):
             if _NOT_OPERATIVE.search(_sentence(t, m.start(), m.end())):
                 continue
+            if regulator == "FSRA" and _FSRA_VETO.search(_sentence(t, m.start(), m.end())):
+                continue
             if best is None or m.start() < best[1].start():
                 best = (rule, m)
             break
@@ -128,6 +141,21 @@ def extract_amount(text: str, regulator: str | None = None) -> dict:
             mult = next((w for w in ("billion", "million") if w in num), None)
             out.update(amount=_value(num.replace(mult or "", "").strip(), mult), currency="AED", rule="cbuae_bare_amount",
                        evidence=_sentence(t, m.start(), m.end()))
+    if best is None and regulator == "FSRA":
+        hits = []
+        for rule, pat in _FSRA_RULES:
+            m = next((m for m in re.finditer(pat, t, flags=re.I)
+                      if not _NOT_OPERATIVE.search(_sentence(t, m.start(), m.end()))
+                      and not _FSRA_VETO.search(_sentence(t, m.start(), m.end()))), None)
+            if m:
+                hits.append((m.start(), rule, m))
+        if hits:
+            _, rule, m = min(hits, key=lambda h: h[0])
+            ev = _sentence(t, m.start(), m.end())
+            each = [_value(x.group(2), x.group(3)) for x in _FSRA_EACH.finditer(ev)]
+            amount = sum(each) if rule == "fsra_impose_penalty" and len(each) > 1 else _value(m.group(2), m.group(3))
+            out.update(amount=amount, currency=_currency(m.group(1)),
+                       rule=rule + ("_summed" if amount != _value(m.group(2), m.group(3)) else ""), evidence=ev)
     pd_m = re.search(_PRE_DISCOUNT, t, flags=re.I)
     if pd_m:
         out["pre_discount_amount"] = _value(pd_m.group(2), pd_m.group(3))

@@ -247,3 +247,24 @@ prototype/
 **Golden rules while building:** never commit `.env` or anything in `secrets/`; never put synthetic
 rows in `data/raw`; every stored row carries its source URL; every scenario-card number is traceable to
 a fitted model; pre-register before you test; and when something doesn't work, report it — don't fake it.
+
+---
+
+## 13. Team ownership (who builds what)
+
+Four people now work on separate branches in parallel, each from their own machine. **Check this table
+before touching a package that is not yours.** Standing assignments as of 14 Dec 2026:
+
+| Person | Owns | State as of 14 Dec 2026 |
+|---|---|---|
+| **Rakshanda** | `src/scenariosense/data/`, `baselines/`, `eval/`, `models/` (DL-1/2/3) | data/baselines/eval built; `models/` (DL-1/2/3) is the open build — the next big piece |
+| **Aishwarya** | `src/scenariosense/agents/`, `orchestration/` | both still placeholders — building the 7-agent layer from scratch |
+| **Sarth** | `src/scenariosense/gcc/`, `config/jurisdictions/*.yaml` (all but `uae.yaml`, already built) | `profile.py` / `readiness.py` started; 5 of 6 jurisdiction profiles still provisional |
+| **Krish** | non-technical — the CBUAE-framework rationale (why C 1/2026, why generalise to the GCC, why only UAE is validated) | writes directly into the report/deck, not into this repo |
+
+**Not yet assigned:** `src/scenariosense/rag/`, `observability/`, `serving/` — still placeholders, no
+owner yet; decide as a team whether these stay out of scope for this submission.
+
+**Rule:** don't edit another person's package without checking with them first. Interface contracts
+(DL-1/2/3's output schema; the jurisdiction-profile schema) must be agreed on *before* building against
+them, not discovered at integration time. Each person's full guide is in `docs/Team_Guide_*.pdf`.

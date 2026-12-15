@@ -181,3 +181,50 @@ def test_us_dev_queue_is_seeded_balanced_and_written_once(tmp_path):
     with pytest.raises(FileExistsError):
         an.build_us_dev_queue(ev, out=tmp_path / "a.csv")
     assert np.isin(pd.read_csv(tmp_path / "a.csv")["regulator"], an.US_DEV_REGULATORS).all()
+
+
+# ----------------------------------------------------------------------------- FSRA amount rules (hand-check cases)
+
+from scenariosense.data.documents import extract_amount  # noqa: E402
+
+
+@pytest.mark.parametrize("text, amount, currency", [
+    ("Accordingly, the FSRA has decided to impose a penalty of AED 24,000 on PTL pursuant to subsection 9(1).", 24000, "AED"),
+    ("the Regulator has decided to impose on AAF MENA Ltd (AAFM) a financial penalty of $5,000 under section 232.",
+     5000, "USD"),
+    ("the Regulator has decided to impose on Mr. Tsui a financial penalty of $40,000 under section 232. Were it not for "
+     "this discount, the Regulator would have imposed a financial penalty of $50,000 on Mr. Tsui.", 40000, "USD"),
+    ("The FSRA has decided to impose a penalty of AED 10,000 on AC pursuant to subsection 9(1) of the CRS Regulations "
+     "and a penalty of AED 10,000 on AC pursuant to subsection 9(1) of the FATCA Regulations.", 20000, "AED"),
+    ("42. The total penalty/Administrative Fees imposed by the FSRA on Sarwa is AED 36,000.", 36000, "AED"),
+    ("Following due consideration, the FSRA has decided to: a. impose a total penalty of AED 35,000 on ABV.", 35000, "AED"),
+])
+def test_fsra_operative_amounts(text, amount, currency):
+    r = extract_amount(text, "FSRA")
+    assert (r["amount"], r["currency"]) == (amount, currency)
+
+
+@pytest.mark.parametrize("text", [
+    "4.7. On 10 May 2021, the Regulator imposed a financial penalty of US$10,000 on Emirates Advocates for failing.",
+    "A fine of AED 1,000 shall apply for every day the failure continues up to a maximum amount of AED 30,000.",
+])
+def test_fsra_history_and_schedules_are_not_the_imposed_amount(text):
+    assert extract_amount(text, "FSRA")["amount"] is None
+
+
+def test_fsra_rules_do_not_touch_other_regulators():
+    t = "the FSRA has decided to impose a penalty of AED 24,000 on PTL."
+    assert extract_amount(t, "DFSA")["amount"] is None and extract_amount(t, "FSRA")["amount"] == 24000
+
+
+def test_us_amount_own_determination_and_scale_conflict():
+    from scenariosense.data.us_amounts import extract_penalty as e
+
+    r = e("On February 15, 2018, the OCC assessed a $75 million civil money penalty against U.S. Bank. "
+          "FinCEN has determined that the penalty in this matter will be $185 million.")
+    assert r["amount"] == 185_000_000 and "own_determination" in r["flags"]
+    assert e("FinCEN hereby imposes a penalty in the amount of $60,000,000. FinCEN may impose a civil money "
+             "penalty of $57,317 for each violation.")["amount"] == 60_000_000
+    r = e("The order requires the defendants to pay $950,000 million in civil money penalties.")
+    assert r["amount"] is None and any(f.startswith("source_scale_conflict") for f in r["flags"])
+    assert e("The order requires Acme to pay a $4.1 million civil money penalty.")["amount"] == 4_100_000.0
