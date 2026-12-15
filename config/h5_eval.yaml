@@ -16,6 +16,14 @@ systems:
   single LLM: "baselines.single_llm (sensor model, no retrieval)"
   LLM + raw retrieval: "baselines.raw_retrieval (same retrieval, no evidence gate)"
 
+generation:   # eval/h5_cards.py - all four systems on the same events
+  seed: 42                          # single LLM and raw retrieval; the S3 card uses config/rag.yaml options
+  card_date: "the day after the action is public (baselines.raw_retrieval.card_date) for every system"
+  event_type: "DL-1 for the ScenarioSense card and the checklist; the LLM baselines name their own"
+  band: "ScenarioSense: DL-2's 90% band via ScenarioCardGenerator(band_predict=...) - a fitted model's band or none"
+  source_chars: 1500                # how much of a cited chunk the annotator sees
+  outputs: "<name>_records.jsonl, <name>_cards.jsonl (as produced, for audit), <name>_sheet.csv + git-ignored key"
+
 blinded_annotation:   # PROPOSED - needed because the comparators write failure paths as free text
   why: "gold failure paths are codes (config/annotation/failure_paths_v1.yaml); the single-LLM and raw-retrieval cards
         write free text. Every system's failure-path statements are coded by an annotator who does not see which
@@ -47,6 +55,8 @@ before_any_real_run:
   - "TEAM: agree the PROPOSED blinded-annotation and scoring rules; the failure-path vocabulary out of draft"
   - "UAE gold labels finalised, with >= 30 events after the LLM cutoff (prereg precondition)"
   - "the checklist frozen (checklist freeze) and the DL-2 band wired into the ScenarioSense card"
-  - "NOT BUILT: the card-generation stage - all four systems on the same held-out events -> records + the blinded
-     sheet (eval.h5.normalise / export_sheet do the rest). Built once the ScenarioSense card choice is made"
+  - "the card-generation stage (eval/h5_cards.py) is built for the S3 card; an S4 card choice needs its own wiring"
+  - "NOT BUILT: DL-2's band for UAE triggers (the band_predict function) - DL-2 is fitted on US covariates; how a UAE
+     trigger maps to them (regulator, sector, action type) is a TEAM DECISION. Without it the card shows no band and
+     calibration scores ScenarioSense's missing bands as misses"
   - "the blinded sheet annotated in full (a real run refuses with any item unannotated)"

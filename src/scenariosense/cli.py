@@ -473,7 +473,8 @@ def cmd_h4_eval(a) -> int:
 
 def cmd_h5_eval(a) -> int:
     """H5: ScenarioSense cards vs checklist, single LLM, LLM + raw retrieval. `status` lists what a real run waits
-    for; `run` goes through open_protocol("real"), which refuses until the team has signed off the pre-registration."""
+    for; `cards` generates every system's cards on the held-out events and the blinded sheet; `run` scores the
+    annotated sheet. Both go through open_protocol("real"), which refuses until the team has signed off."""
     from .eval import h5
     from .eval.harness import open_protocol
 
@@ -481,9 +482,40 @@ def cmd_h5_eval(a) -> int:
         r = h5.readiness()
         _print(r)
         return 0 if r["ready"] else 1
-    open_protocol("real")
-    raise SystemExit("the H5 card-generation stage is not built yet (config/h5_eval.yaml before_any_real_run): it "
-                     "waits for the team's choice of ScenarioSense card (S3 or S4)")
+    proto = open_protocol("real")
+    if a.action == "cards":
+        from pathlib import Path
+
+        from .eval import h5_cards
+        from .eval.h1 import latest_dl1_run
+        from .llm import OllamaClient
+        from .models import dl1 as D
+        from .observability.audit import AuditLog
+        from .rag.index import RagIndex
+
+        dcfg = D.load_config()
+        factory, tok = D.pretrained(dcfg)
+        m = D.DL1.load(Path(a.dl1) if a.dl1 else latest_dl1_run(), factory, tok, dcfg)
+        classes = list(m.classes or dcfg["loss"]["classes"])
+
+        def dl1(t: str):
+            p = dict(zip(classes, (round(float(x), 4) for x in m.predict_proba([""], [t])[0])))
+            return max(p, key=p.get), p
+
+        # band_predict stays None until the DL-2 band for UAE triggers is built (config/h5_eval.yaml): no band shown
+        out = h5_cards.generate(proto, h5.real_events(), OllamaClient.for_role(), RagIndex.load(), dl1, None,
+                                audit=AuditLog())
+        _print({k: str(v) for k, v in out.items() if k != "records"})
+        print("next: annotate", out["sheet"], "(blinded), then `h5-eval run`")
+        return 0
+    from .eval import h5_cards
+
+    out = h5.run(proto, h5.real_events(), h5_cards.load_records(h5.SHEETS / "h5_records.jsonl"),
+                 h5.import_sheet(h5.SHEETS / "h5_sheet.csv", h5.SHEETS / "h5_key.json"))
+    print("saved", h5.save(out))
+    print("mlflow run", h5.log(out))
+    _print({"primary": {k: out["primary"].get(k) for k in ("outcome", "rule")}})
+    return 0
 
 
 def cmd_h6_eval(a) -> int:
@@ -670,8 +702,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("h4-eval", help="H4 evaluation: status (what a real run waits for) | run (needs the approved prereg)")
     s.add_argument("action", choices=["status", "run"])
     s.set_defaults(fn=cmd_h4_eval)
-    s = sub.add_parser("h5-eval", help="H5 evaluation: status (what a real run waits for) | run (needs the approved prereg)")
-    s.add_argument("action", choices=["status", "run"])
+    s = sub.add_parser("h5-eval", help="H5 evaluation: status | cards (generate + blinded sheet) | run (score the "
+                                       "annotated sheet); cards and run need the approved prereg")
+    s.add_argument("action", choices=["status", "cards", "run"])
+    s.add_argument("--dl1", help="a DL-1 run directory (default: the latest full run)")
     s.set_defaults(fn=cmd_h5_eval)
     s = sub.add_parser("h6-eval", help="H6a/b/c evaluation: status (what a real run waits for) | run (needs the approved prereg)")
     s.add_argument("action", choices=["status", "run"])

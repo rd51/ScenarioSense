@@ -56,10 +56,11 @@ def _band(lo, hi) -> tuple[float, float] | None:
     return (lo, hi) if np.isfinite(lo) and np.isfinite(hi) and 0 < lo <= hi else None
 
 
-def normalise(system: str, card, sources: list[dict] | None = None, source_text=None) -> dict:
+def normalise(system: str, card, offered: list[str] | None = None, source_text=None, trigger: str = "") -> dict:
     """card: rag.card.ScenarioCard | baselines.checklist.ChecklistCard | baselines.single_llm.BaselineCard (single LLM
-    or raw retrieval). `sources`: for raw retrieval, the offered sources in prompt order ([S1] = sources[0]);
-    `source_text(chunk_id) -> str` resolves a chunk to its text for the annotator (else chunk id + URL are shown)."""
+    or raw retrieval). LLM baseline claims cite a chunk id ("[P1#0]") or TRIGGER; `offered` = the chunk ids the
+    prompt offered (raw retrieval), `source_text(chunk_id) -> str` resolves a chunk to its text for the annotator,
+    `trigger` = the trigger text (what a TRIGGER citation points at)."""
     if system not in SYSTEMS:
         raise ValueError(f"unknown system {system!r}")
     eid = card.event_id
@@ -71,8 +72,8 @@ def normalise(system: str, card, sources: list[dict] | None = None, source_text=
         rec["articles"] = [a["article"] for a in card.articles]
         for it in card.failure_paths + card.control_gaps + card.articles:
             q = it.get("quotes") or {}
-            src = "\n".join(f"[{cid}] {(source_text(cid) + ' | quote: ') if source_text else ''}\"{qt}\""
-                            for cid, qt in q.items())
+            src = "\n".join(f"[{cid}] " + ((trigger if cid == "TRIGGER" else source_text(cid)) + " | quote: "
+                                             if source_text else "") + f"\"{qt}\"" for cid, qt in q.items())
             rec["claims"].append({"item_id": _item_id(eid, system, "claim", it["section"], it["statement"]),
                                   "statement": it["statement"], "source": src})
         b = card.severity_band_usd or {}
@@ -91,14 +92,15 @@ def normalise(system: str, card, sources: list[dict] | None = None, source_text=
         rec["articles"] = list(card.articles)
         for i, c in enumerate(card.claims):
             ref = str(c.get("source", "")).strip()
-            src = ref
-            if sources is not None and ref.strip("[]").upper().startswith("S"):
-                try:
-                    s = sources[int(ref.strip("[]")[1:]) - 1]
-                    src = f"[{ref.strip('[]')}] " + (source_text(s["chunk_id"]) if source_text
-                                                     else f"{s.get('chunk_id')} | {s.get('source_url', '')}")
-                except (ValueError, IndexError):
-                    src = f"{ref} (not one of the offered sources)"
+            cid = ref.strip("[]").strip()
+            if cid.upper() == "TRIGGER":
+                src = f"[TRIGGER] {trigger}"
+            elif cid.lower() in NO_SOURCE:
+                src = ref
+            elif offered is not None and cid not in offered:
+                src = f"[{cid}] (not one of the offered sources - nothing to check it against)"
+            else:
+                src = f"[{cid}] " + (source_text(cid) if source_text else "")
             rec["claims"].append({"item_id": _item_id(eid, system, "claim", i, c.get("claim", "")),
                                   "statement": str(c.get("claim", "")), "source": src,
                                   "no_source": ref.lower().strip("[]") in NO_SOURCE})
@@ -251,6 +253,20 @@ def log(result: dict) -> str:
     p = result["primary"]
     return H.log_result(H.HypothesisResult(**{k: p[k] for k in ("hypothesis", "outcome", "rule", "details", "mode",
                                                                  "prereg_sha256", "prereg_version", "decided_at")}))
+
+
+def real_events() -> pd.DataFrame:
+    """UAE gold rows with the trigger text every system reads (eval.h1.test_frame), their gold sets, source URL and
+    published penalty amount (amount_kind 'penalty' only, as DL-2's severity)."""
+    from ..data import annotation as A
+    from .h1 import test_frame
+
+    t = test_frame()
+    g = pd.read_parquet(A.GOLD_PARQUET)[["event_id", "gold_failure_paths", "gold_c1_2026_articles"]]
+    ev = pd.read_parquet(paths.EVENTS_PARQUET, columns=["event_id", "source_url", "amount_usd", "amount_kind"])
+    ev["amount_usd"] = ev["amount_usd"].where(ev["amount_kind"].eq("penalty"))
+    return t.merge(g, on="event_id", how="left").merge(ev[["event_id", "source_url", "amount_usd"]], on="event_id",
+                                                        how="left")
 
 
 def readiness() -> dict:

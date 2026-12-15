@@ -100,7 +100,7 @@ data run. Individual steps:
 | `h3-eval status \| run` | H3: DL-3 vs homogeneous and non-homogeneous Poisson at annual origins. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `kind2-eval status \| run` | Kind-2 (auxiliary, not a hypothesis): the early-warning backtest against its baseline and the trivial policies. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `h4-eval status \| run` | H4: the reweighted US mix vs UAE-only and the un-weighted US mix. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
-| `h5-eval status \| run` | H5: ScenarioSense cards vs the checklist, single LLM and LLM + raw retrieval. `status` lists what a real run still waits for; `run` needs the approved pre-registration (the card-generation stage is not built yet) |
+| `h5-eval status \| cards \| run [--dl1 DIR]` | H5: ScenarioSense cards vs the checklist, single LLM and LLM + raw retrieval. `status` lists what a real run still waits for; `cards` runs all four systems on the held-out events and writes the blinded sheet; `run` scores the annotated sheet. `cards` and `run` need the approved pre-registration |
 | `h6-eval status \| run` | H6a/b/c: the agent debate vs the single-LLM comparators, and the commutator vs agreement-only. `status` lists what a real run still waits for; `run` needs the approved pre-registration and the integrated S4 layer |
 | `checklist validate [--strict] \| freeze \| status` | H5 expert checklist: check the team's file, freeze it (lock + SHA-256), show its state |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
@@ -436,10 +436,21 @@ Rules marked PROPOSED in the config, for the team to agree:
 - a missing card scores 0;
 - a missing band counts as a miss.
 
-Two things a real run still needs:
-- a **team decision** on which ScenarioSense card H5 scores: the S3 card now, or the S4 Arbiter card after
-  integration;
-- the **card-generation stage**, which runs all four systems on the same held-out events. It is not built yet.
+**Card generation** (`eval/h5_cards.py`, `h5-eval cards`) runs all four systems on the same held-out events:
+- **Same inputs:** every system reads the same trigger text with the same card date. DL-1 gives the event type for
+  the ScenarioSense card and the checklist.
+- **Outputs:**
+  - the normalised records;
+  - every card as produced, for audit;
+  - the blinded sheet.
+- **Next step:** after the sheet is annotated, `h5-eval run` scores it.
+
+What a real run still needs:
+- a **team decision** on which ScenarioSense card H5 scores. The S3 card is wired now; the S4 Arbiter card would
+  need its own wiring.
+- **DL-2's band for UAE triggers.** The S3 card generator takes a `band_predict` hook that only accepts a band
+  naming a DL-2 model. How a UAE trigger maps to DL-2's US covariates is a team decision. Until then the card shows
+  no band, and calibration counts that as a miss.
 
 ```powershell
 .\.venv\Scripts\python.exe -m scenariosense h5-eval status

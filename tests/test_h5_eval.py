@@ -60,11 +60,14 @@ def test_normalise_every_card_type():
 
     bc = BaselineCard("E1")
     bc.failure_paths, bc.articles, bc.band_low_usd, bc.band_high_usd = ["weak KYC"], ["7"], 10.0, 5.0
-    bc.claims = [{"claim": "a", "source": "[S2]"}, {"claim": "b", "source": "none"}, {"claim": "c", "source": "[S9]"}]
-    r = h5.normalise("LLM + raw retrieval", bc, sources=[{"chunk_id": "x"}, {"chunk_id": "y", "source_url": "u2"}])
+    bc.claims = [{"claim": "a", "source": "[P1#0]"}, {"claim": "b", "source": "none"},
+                 {"claim": "c", "source": "XYZ#9"}, {"claim": "d", "source": "TRIGGER"}]
+    r = h5.normalise("LLM + raw retrieval", bc, offered=["P1#0"], source_text=lambda c: f"text of {c}",
+                     trigger="the trigger")
     assert r["band"] is None                                                           # low > high: no band
-    assert r["claims"][0]["source"].startswith("[S2] y") and r["claims"][1]["no_source"]
+    assert r["claims"][0]["source"] == "[P1#0] text of P1#0" and r["claims"][1]["no_source"]
     assert "not one of the offered" in r["claims"][2]["source"]
+    assert r["claims"][3]["source"] == "[TRIGGER] the trigger" and not r["claims"][3]["no_source"]
 
 
 def test_blinded_sheet_round_trip(tmp_path, proto):

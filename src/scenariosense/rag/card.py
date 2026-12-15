@@ -192,7 +192,7 @@ def _quotes(evidence) -> dict[str, str]:
 class ScenarioCardGenerator:
     def __init__(self, client: LLMClient, index, cfg: dict | None = None,
                  dl1_predict: Callable[[str], tuple[str, dict]] | None = None, dl1_ref: str | None = None,
-                 audit=None):
+                 audit=None, band_predict: Callable[[str, str, object], dict | None] | None = None):
         from ..gcc.profile import load_profile
 
         self.client, self.index, self.cfg = client, index, cfg or load_config()
@@ -205,6 +205,9 @@ class ScenarioCardGenerator:
         self._fp_text = "\n".join(f"- {k} - {v['name']}: {v['definition']}" for k, v in self.fp.items())
         self.dl1_predict, self.dl1_ref = dl1_predict, dl1_ref
         self.audit = audit          # observability.audit.AuditLog; None = no audit trail (tests, dry runs)
+        # (event_id, trigger, as_of) -> {low, high, level, model_ref} from a FITTED severity model (DL-2), or None.
+        # The band is a number on the card, so it must name its model (CLAUDE.md 2.5); a band without one is refused.
+        self.band_predict = band_predict
 
     # --- retrieval
     def sources(self, trigger: str, as_of=None, exclude_event_id: str | None = None) -> list[dict]:
@@ -232,6 +235,16 @@ class ScenarioCardGenerator:
                                                   "score", "amount_usd")}
                            for s in src if s["collection"] != "regulation"]
         card.severity_status = "not available - DL-2 (fitted severity model) is not built; no band is shown"
+        if self.band_predict is not None:
+            b = self.band_predict(event_id, trigger, as_of)
+            if b is not None:
+                if not str(b.get("model_ref", "")).startswith("DL-2:"):
+                    raise ValueError("a severity band must come from DL-2 and name its model_ref ('DL-2:<run>')")
+                card.severity_band_usd = {k: b[k] for k in ("low", "high", "level", "model_ref")}
+                card.severity_status = (f"{b['model_ref']}: {round(100 * b['level'])}% band; penalty proxy, "
+                                        "not loss (CLAUDE.md 7)")
+            else:
+                card.severity_status = "not available - DL-2 returned no band for this trigger"
         card.frequency_status = "not available - DL-3 (fitted frequency model) is not built; no frequency is shown"
         card.risk_status = "not available - derived from the fitted band and frequency once DL-2/DL-3 exist"
         card.provenance = {"card_config_sha256": sha256_file(CONFIG), "prompt": self.cfg["prompt"],
