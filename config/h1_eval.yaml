@@ -1,0 +1,45 @@
+# H1 evaluation runner (src/scenariosense/eval/h1.py). Written 15 Dec 2026, BEFORE any H1 run and before the UAE
+# gold labels exist. The metric, delta, bootstrap and informativeness rule are the pre-registration's (harness.decide_h1);
+# this file only says how the test set and the five systems are assembled.
+version: "1.0"
+
+test_set:
+  source: "data/annotation/uae_gold.parquet (annotate finalise), labels_source gold_two_annotator_v1; weak labels refused"
+  input:
+    title: "the action's description in the normalised event table"
+    text: "the decision document's extracted text when it has >= 500 characters, else the description (same rule as the S3 card)"
+  same_input_for_all_systems: true          # lexical baselines read title + text joined; DL-1 reads the pair; LLMs read title + text
+
+llm_cutoff_scope:   # DECISION for the team (needs a prereg amendment to settle; see before_any_real_run)
+  primary: post_cutoff
+  why: >-
+    prereg global.llm_training_cutoff.applies_to covers "EVERY LLM that sees held-out events", so the two H1 LLM
+    baselines may only classify events dated strictly after 2024-08-31. H1's rule compares DL-1 with the BEST of all
+    four baselines, so the only test set on which that comparison is legal is the post-cutoff subset of the UAE gold
+    set (135 of the 332 queued UAE actions are dated after the cutoff; fewer once gold labels exist).
+  descriptive: "DL-1 vs the two lexical baselines on the FULL UAE gold set - reported, never decisive"
+  alternative_not_taken: "full set for DL-1 and lexical baselines, LLMs on the post-cutoff subset only - two test sets inside one max(), which the rule does not define"
+
+fallback:   # prereg H1 informativeness_rule
+  us_dev_holdout_years: null                # the team must fix the US dev subset's held-out years before it can be used
+  if_null: "an UNINFORMATIVE UAE result is reported as such and the fallback is reported NOT RUNNABLE - never improvised"
+
+systems:
+  DL-1: "latest artifacts/dl1/*-full run whose dl1_config_sha256 matches config/dl1.yaml; smoke runs refused; weights hash-checked on load"
+  TF-IDF+SVM: "baselines.text.TextBaseline('svm') fitted on the pinned MT translation of P-COLD (train split; C chosen on val; refit on train+val)"
+  ComplementNB: "baselines.text.TextBaseline('cnb'), same features and splits"
+  LLM zero-shot: "baselines.llm_text.LLMClassifier('zero') with the sensor model"
+  LLM few-shot: "baselines.llm_text.LLMClassifier('few'), k=5 per class from the P-COLD train split (seed 42)"
+
+secondary:   # prereg H1 secondary
+  per_class_f1: all systems
+  accuracy: "all systems (reported, not decisive)"
+  calibration_ece: "DL-1 from its class probabilities; LLMs from their stated confidence (top-label ECE, invalid replies excluded and counted); SVM and Complement NB give no calibrated probabilities - reported as not available"
+
+outputs:
+  report: reports/h1_result.json            # real runs only; synthetic results are never saved or logged
+
+before_any_real_run:
+  - "TEAM DECISION + prereg amendment: confirm llm_cutoff_scope.primary (post_cutoff) or choose otherwise"
+  - "TEAM: fix fallback.us_dev_holdout_years (needed only if the UAE result is UNINFORMATIVE)"
+  - "UAE gold labels finalised (annotate finalise); DL-1 full run done; P-COLD translation complete"

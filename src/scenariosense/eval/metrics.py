@@ -45,7 +45,12 @@ def expected_calibration_error(prob: np.ndarray, y_true_idx: Sequence[int], n_bi
     """ECE on the top-class confidence, equal-width bins. prob: (n, K) rows summing to 1."""
     prob = np.asarray(prob, float)
     conf, pred = prob.max(1), prob.argmax(1)
-    correct = pred == np.asarray(y_true_idx)
+    return top_label_ece(conf, pred == np.asarray(y_true_idx), n_bins)
+
+
+def top_label_ece(conf: Sequence[float], correct: Sequence[bool], n_bins: int = 10) -> float:
+    """ECE from the confidence a system states for its own label (e.g. an LLM's reported confidence)."""
+    conf, correct = np.asarray(conf, float), np.asarray(correct, bool)
     edges = np.linspace(0, 1, n_bins + 1)
     ece = 0.0
     for lo, hi in zip(edges[:-1], edges[1:]):

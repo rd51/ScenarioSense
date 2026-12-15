@@ -95,6 +95,7 @@ data run. Individual steps:
 | `dl3 frame \| smoke` | DL-3: describe the shared H3 event sequence, or fit on simulated data |
 | `kind2 frame \| smoke` | Kind-2 early warning: describe the real panel, or backtest on simulated data |
 | `overdispersion [--real]` | H3 prerequisite: simulated demo, or the real run once the pre-registration is approved |
+| `h1-eval status \| run [--dl1 RUN_DIR]` | H1: DL-1 vs its four baselines. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `checklist validate [--strict] \| freeze \| status` | H5 expert checklist: check the team's file, freeze it (lock + SHA-256), show its state |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
 | `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
@@ -259,6 +260,39 @@ trained with the pre-registered class-weighted cross-entropy (w_c = N / (K·N_c)
 
 The first command fetches the pinned checkpoint. The second is a smoke run, tagged as such and never a result. The
 third checks the machine, and the fourth is the full run. `--epochs` is refused on full runs.
+
+## H1 evaluation: DL-1 against its baselines (`eval/h1.py`, `config/h1_eval.yaml`)
+
+The decision is the pre-registered one, `harness.decide_h1`:
+- **Metric:** macro-F1 over the gold classes.
+- **Test:** one-sided 95% paired bootstrap of DL-1 minus the best baseline, with delta 0.03.
+- **Informativeness:** fewer than 3 classes with at least 5 events makes the UAE result UNINFORMATIVE.
+
+The runner assembles what the decision needs:
+- **Test set:** the UAE gold labels, with the same input for every system. The title is the action's
+  description; the text is the decision document when it has at least 500 characters, otherwise the description.
+- **Five systems:**
+  - DL-1: the latest full run for the current config; smoke runs are refused.
+  - TF-IDF+SVM and Complement NB, trained on the pinned MT translation of P-COLD.
+  - LLM zero-shot and few-shot.
+- **The LLM cutoff:** the pre-registered cutoff covers every LLM that sees held-out events, so the two LLMs only
+  classify events dated after 2024-08-31. H1 compares DL-1 with the *best of all four* baselines, so the primary
+  comparison runs on the post-cutoff subset: the only set on which all five may run. DL-1 against the two lexical
+  baselines on the full UAE set is reported as descriptive only. This is a **team decision** that needs a
+  pre-registration amendment (`config/h1_eval.yaml` `llm_cutoff_scope`).
+- **Secondary metrics:** per-class F1 and accuracy for every system. ECE comes from DL-1's class probabilities
+  and the LLMs' stated confidence; SVM and Complement NB give no calibrated probabilities, which is reported as
+  not available.
+- **Fallback:** if the UAE result is UNINFORMATIVE, the US dev fallback needs held-out years the team has not
+  fixed yet, so it is reported NOT RUNNABLE and never improvised.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense h1-eval status
+```
+
+`status` lists what a real run still waits for. Today that is the UAE gold labels, a full DL-1 run, the complete
+translation, the sign-off, and the two team decisions. `h1-eval run` goes through `open_protocol("real")`. It saves
+`reports/h1_result.json` and logs the decision as an MLflow evaluation run, which freezes the protocol.
 
 ## H5 comparator: the expert checklist (`baselines/checklist.py`, `config/checklist/expert_checklist_v1.yaml`)
 
