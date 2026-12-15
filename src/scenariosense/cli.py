@@ -444,6 +444,33 @@ def cmd_kind2_eval(a) -> int:
     return 0
 
 
+def cmd_h4_eval(a) -> int:
+    """H4: reweighted US mix vs UAE-only and the US un-weighted mix. `status` lists what a real run waits for; `run`
+    goes through open_protocol("real"), which refuses until the team has signed off the pre-registration."""
+    from .eval import h4
+    from .eval.harness import open_protocol
+
+    if a.action == "status":
+        r = h4.readiness()
+        _print(r)
+        return 0 if r["ready"] else 1
+    proto = open_protocol("real")
+    dl1_pred = None
+    if h4.load_config()["us_labels"]["source"] == "dl1_predicted":
+        import pandas as pd
+
+        from .eval.h2 import dl1_labels
+
+        ev = pd.read_parquet(h4.paths.EVENTS_PARQUET)
+        dl1_pred = dl1_labels(ev[~ev["regulator"].isin(h4.UAE_REGULATORS)])
+    out = h4.run(proto, *h4.real_inputs(dl1_pred))
+    print("saved", h4.save(out))
+    if "hypothesis" in out["primary"]:
+        print("mlflow run", h4.log(out))
+    _print({"primary": {k: out["primary"].get(k) for k in ("outcome", "rule")}})
+    return 0
+
+
 def cmd_checklist(a) -> int:
     """H5 expert checklist: validate the team's file, freeze it (lock + SHA-256), or show its state."""
     from .baselines import checklist as C
@@ -610,6 +637,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("kind2-eval", help="Kind-2 evaluation (auxiliary): status | run (needs the approved prereg)")
     s.add_argument("action", choices=["status", "run"])
     s.set_defaults(fn=cmd_kind2_eval)
+    s = sub.add_parser("h4-eval", help="H4 evaluation: status (what a real run waits for) | run (needs the approved prereg)")
+    s.add_argument("action", choices=["status", "run"])
+    s.set_defaults(fn=cmd_h4_eval)
     s = sub.add_parser("checklist", help="H5 expert checklist: validate [--strict] | freeze | status")
     s.add_argument("action", choices=["validate", "freeze", "status"])
     s.add_argument("--strict", action="store_true", help="also require it to be team-written and complete")

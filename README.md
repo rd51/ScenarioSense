@@ -99,6 +99,7 @@ data run. Individual steps:
 | `h2-eval status \| run` | H2: DL-2 vs unconditional GPD, GAM-GPD and gbex on rolling-origin folds. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `h3-eval status \| run` | H3: DL-3 vs homogeneous and non-homogeneous Poisson at annual origins. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `kind2-eval status \| run` | Kind-2 (auxiliary, not a hypothesis): the early-warning backtest against its baseline and the trivial policies. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
+| `h4-eval status \| run` | H4: the reweighted US mix vs UAE-only and the un-weighted US mix. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `checklist validate [--strict] \| freeze \| status` | H5 expert checklist: check the team's file, freeze it (lock + SHA-256), show its state |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
 | `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
@@ -374,6 +375,37 @@ What the runner adds:
 
 ```powershell
 .\.venv\Scripts\python.exe -m scenariosense kind2-eval status
+```
+
+## H4 evaluation: reweighted transfer against its comparators (`eval/h4.py`, `config/h4_eval.yaml`)
+
+The decision is the pre-registered one, `harness.decide_h4`:
+- **Metric:** Jensen-Shannon divergence between each predicted Basel L1 mix and the realised mix of UAE gold events.
+- **Test:** the reweighted mix's JSD minus each comparator's must have its whole 95% bootstrap CI below 0.
+- **Mixes:** `baselines.mix` builds them, with the prereg's weights (Laplace 1, capped at 10).
+
+The runner assembles the mixes at an origin with no look-ahead:
+- **US side:** US events, and the UAE exposure (the sectors of UAE events), dated before the origin.
+- **UAE-only:** the mix of UAE gold events before the origin.
+- **Realised mix:** UAE gold events from the origin to the prereg data cut.
+
+Reported beside the decision:
+- the weights by sector, the sectors at the cap and the effective sample size;
+- the **support gap:** UAE sectors with no US events, where the weights cannot move any mass;
+- the transfer assumption, tested by within-sector JSD.
+
+Three choices are open:
+- **Team decision:** where the US Basel L1 labels come from, DL-1 predictions or the weak keyword labels. A real run
+  refuses until it is set.
+- **PROPOSED:** the UAE exposure source.
+- **PROPOSED:** the deciding origin, 1 Jan 2024. Annual origins are descriptive.
+
+On simulated data where the transfer assumption holds by construction, the decision flipped across seeds. H4 has
+limited power at UAE sample sizes, so a real null may mean low power rather than a failed transfer. It is reported
+that way.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense h4-eval status
 ```
 
 ## H5 comparator: the expert checklist (`baselines/checklist.py`, `config/checklist/expert_checklist_v1.yaml`)
