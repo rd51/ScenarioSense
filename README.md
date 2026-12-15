@@ -101,6 +101,7 @@ data run. Individual steps:
 | `kind2-eval status \| run` | Kind-2 (auxiliary, not a hypothesis): the early-warning backtest against its baseline and the trivial policies. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `h4-eval status \| run` | H4: the reweighted US mix vs UAE-only and the un-weighted US mix. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `h5-eval status \| run` | H5: ScenarioSense cards vs the checklist, single LLM and LLM + raw retrieval. `status` lists what a real run still waits for; `run` needs the approved pre-registration (the card-generation stage is not built yet) |
+| `h6-eval status \| run` | H6a/b/c: the agent debate vs the single-LLM comparators, and the commutator vs agreement-only. `status` lists what a real run still waits for; `run` needs the approved pre-registration and the integrated S4 layer |
 | `checklist validate [--strict] \| freeze \| status` | H5 expert checklist: check the team's file, freeze it (lock + SHA-256), show its state |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
 | `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
@@ -442,6 +443,37 @@ Two things a real run still needs:
 
 ```powershell
 .\.venv\Scripts\python.exe -m scenariosense h5-eval status
+```
+
+## H6 evaluation: the agent debate (`eval/h6.py`, `config/h6_eval.yaml`)
+
+The runner **consumes** debate outputs in the shape of `contracts/S4_interface.md`. It never runs the agents: S4
+is Aishwarya's package. The d, δ, agreement-only and fragility calculations come from `eval/convergence.py`, the
+same code the debate uses.
+
+- **H6a** compares the 7-agent debate with the single LLM and the LLM without the evidence gate, using
+  `harness.decide_h6a`.
+  - **Completeness:** failure-path recall as in H5, through the same blinded coding. PROPOSED: scored on the
+    seed-42 rerun only, so the annotation load isn't multiplied by 5.
+  - **Stability:** 1 minus the mean pairwise d over the 5 reruns (seeds 42–46). An event with fewer than 5 reruns
+    isn't scored, and is counted.
+- **H6b:** the terminal δ against the agreement-only score on 60 cases, using `decide_h6b`.
+  - δ is the last round's commutator estimates, combined (PROPOSED: the maximum). Agreement is taken over the last
+    round's sensor views.
+  - The injection protocol must exist as a file, and every case must carry its hash; otherwise the run refuses.
+  - The reversed-order fragility label is a secondary, descriptive analysis.
+- **H6c:** with the same metrics, 3 agents must beat the single LLM and 7 agents must beat 3, using `decide_h6c`.
+
+Every result notes that d is a **lower bound**: until DL-2 and DL-3 put a band and a rating on every card, d
+compares only event type and articles.
+
+A real run waits for three things:
+- the integrated S4 layer;
+- the open decisions in contract section 4;
+- the hashed H6b injection protocol.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense h6-eval status
 ```
 
 ## H5 comparator: the expert checklist (`baselines/checklist.py`, `config/checklist/expert_checklist_v1.yaml`)

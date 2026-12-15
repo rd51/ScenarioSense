@@ -486,6 +486,21 @@ def cmd_h5_eval(a) -> int:
                      "waits for the team's choice of ScenarioSense card (S3 or S4)")
 
 
+def cmd_h6_eval(a) -> int:
+    """H6a/b/c: the agent debate vs single-LLM comparators, and the commutator vs agreement-only. `status` lists what
+    a real run waits for; `run` goes through open_protocol("real"), which refuses until the team has signed off."""
+    from .eval import h6
+    from .eval.harness import open_protocol
+
+    if a.action == "status":
+        r = h6.readiness()
+        _print(r)
+        return 0 if r["ready"] else 1
+    open_protocol("real")
+    raise SystemExit("H6 consumes S4 debate outputs (contracts/S4_interface.md); S4 is not integrated yet - see "
+                     "config/h6_eval.yaml before_any_real_run")
+
+
 def cmd_checklist(a) -> int:
     """H5 expert checklist: validate the team's file, freeze it (lock + SHA-256), or show its state."""
     from .baselines import checklist as C
@@ -658,6 +673,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("h5-eval", help="H5 evaluation: status (what a real run waits for) | run (needs the approved prereg)")
     s.add_argument("action", choices=["status", "run"])
     s.set_defaults(fn=cmd_h5_eval)
+    s = sub.add_parser("h6-eval", help="H6a/b/c evaluation: status (what a real run waits for) | run (needs the approved prereg)")
+    s.add_argument("action", choices=["status", "run"])
+    s.set_defaults(fn=cmd_h6_eval)
     s = sub.add_parser("checklist", help="H5 expert checklist: validate [--strict] | freeze | status")
     s.add_argument("action", choices=["validate", "freeze", "status"])
     s.add_argument("--strict", action="store_true", help="also require it to be team-written and complete")

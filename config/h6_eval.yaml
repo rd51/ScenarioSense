@@ -1,0 +1,48 @@
+# H6a / H6b / H6c evaluation runner (src/scenariosense/eval/h6.py). Written 15 Dec 2026, BEFORE any H6 run.
+# The decision rules are the prereg's (harness.decide_h6a/b/c); d, delta, agreement-only and the fragility label are
+# eval.convergence's (shared with the S4 debate, contracts/S4_interface.md). This runner CONSUMES debate outputs in
+# the contract's shape; it never runs the agents (S4 is Aishwarya's package).
+version: "1.0"
+
+events: "the H5 test set: UAE gold events after the LLM cutoff, on or before the data cut (LLMs see held-out events)"
+
+systems:   # name in the decision -> what produces it
+  7-agent: "S4 full sensor menu + Arbiter (contracts/S4_interface.md)"
+  3-agent: "S4 menu Risk Analyst + Regulatory + Arbiter (prereg H6c)"
+  single LLM: "baselines.single_llm (the H5 comparator of the same name)"                       # PROPOSED mapping
+  LLM without evidence gate: "baselines.raw_retrieval (same retrieval, no evidence gate)"     # PROPOSED mapping
+  mapping_note: "the S4 contract also calls the single-pass S3 card a comparator; it is evidence-gated, so it is
+                 neither prereg comparator. It may be reported descriptively, never in the decision"
+
+H6a:
+  reruns: [42, 43, 44, 45, 46]          # prereg: 5 reruns, seeds 42-46
+  stability: "1 - mean pairwise composite d over the 5 reruns' final CardViews, per event (eval.metrics.stability)"
+  completeness: "failure-path recall as H5 (blinded coding, eval.h5), on the seed-42 rerun"   # PROPOSED
+  completeness_why: "coding all 5 reruns multiplies the annotation load by 5; the alternative is the mean over reruns"
+  missing_rerun: "an event with fewer than 5 reruns for a system is not scored for stability (NaN, counted)"   # PROPOSED
+
+H6b:
+  design: "60 cases: 30 controls + 30 injected (prereg); a deviation is recorded by decide_h6b"
+  injection_protocol: config/h6b_injection_protocol.yaml   # must exist, and match the sha256 every case records
+  terminal_delta: "the last round's commutator estimates combined by eval.convergence.aggregate_delta (PROPOSED max)"
+  agreement: "eval.convergence.agreement_only over the last round's sensor views"
+  secondary: "fragile = d(final forward, final reversed-order card) > 0.25 (eval.convergence.fragile): AUCs of both
+              scores against it are reported, never decisive"
+
+H6c:
+  menus: {three: 3-agent, seven: 7-agent, single: single LLM}
+  metrics: "the H6a metrics on the same events and reruns"
+
+delta_is_a_lower_bound: "until DL-2 / DL-3 put a band and a rating on every card, d compares event type and articles
+                         only (contracts/S4_interface.md section 3); every H6 result says so"
+
+outputs:
+  report: reports/h6_result.json        # real runs only; synthetic results are never saved or logged
+
+before_any_real_run:
+  - "S4 built and integrated (Aishwarya), writing DebateState in the agreed contract shape"
+  - "TEAM: the open decisions in contracts/S4_interface.md section 4 (delta aggregation, pairs, what delta compares,
+     round cap) agreed and amended into the prereg"
+  - "TEAM: the H6b injection protocol written and hashed (config/h6b_injection_protocol.yaml) before any run"
+  - "TEAM: agree the PROPOSED comparator mapping and the seed-42 completeness rule"
+  - "the H5 prerequisites: UAE gold finalised, blinded failure-path coding of every system's seed-42 cards"
