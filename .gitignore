@@ -52,3 +52,6 @@ data/external/mt/
 data/external/xlmr/
 artifacts/
 data/external/embed/
+
+# H5 blinded annotation: the row -> system key must not reach annotators
+data/annotation/h5/*_key.json

@@ -100,6 +100,7 @@ data run. Individual steps:
 | `h3-eval status \| run` | H3: DL-3 vs homogeneous and non-homogeneous Poisson at annual origins. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `kind2-eval status \| run` | Kind-2 (auxiliary, not a hypothesis): the early-warning backtest against its baseline and the trivial policies. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `h4-eval status \| run` | H4: the reweighted US mix vs UAE-only and the un-weighted US mix. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
+| `h5-eval status \| run` | H5: ScenarioSense cards vs the checklist, single LLM and LLM + raw retrieval. `status` lists what a real run still waits for; `run` needs the approved pre-registration (the card-generation stage is not built yet) |
 | `checklist validate [--strict] \| freeze \| status` | H5 expert checklist: check the team's file, freeze it (lock + SHA-256), show its state |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
 | `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
@@ -406,6 +407,41 @@ that way.
 
 ```powershell
 .\.venv\Scripts\python.exe -m scenariosense h4-eval status
+```
+
+## H5 evaluation: ScenarioSense cards against the three comparators (`eval/h5.py`, `config/h5_eval.yaml`)
+
+The decision is the pre-registered one, `harness.decide_h5`:
+- **Precondition:** at least 30 held-out UAE gold events after the LLM cutoff, otherwise NOT TESTABLE.
+- **Metrics:** completeness, traceability and regulatory fit, each by a one-sided paired bootstrap, Holm-corrected
+  across the three.
+- **Calibration:** non-inferiority on the 90% severity band, NOT ASSESSABLE below 10 events with amounts.
+
+The runner turns each system's cards into the per-event scores the decision needs:
+- **One record per card:** `normalise` reads a ScenarioSense card, a checklist card or an LLM baseline card into
+  one form: failure-path statements, articles, claims with their cited source, and the severity band.
+- **Blinded annotation:** the comparators write failure paths as free text, while the gold labels are codes. So
+  every system's failure-path statements are coded by an annotator who cannot see which system wrote them, and
+  every sourced claim is rated supported or not. The row-to-system key is git-ignored. A claim that cites no source
+  is unsupported without annotation.
+- **Scores:**
+  - completeness = recall of the gold failure-path codes;
+  - regulatory fit = recall of the gold C 1/2026 articles, at article level;
+  - traceability = the supported share of a card's claims;
+  - calibration = band coverage on events with a published amount.
+
+Rules marked PROPOSED in the config, for the team to agree:
+- the checklist is left out of traceability, because it makes no sourced claims;
+- a missing card scores 0;
+- a missing band counts as a miss.
+
+Two things a real run still needs:
+- a **team decision** on which ScenarioSense card H5 scores: the S3 card now, or the S4 Arbiter card after
+  integration;
+- the **card-generation stage**, which runs all four systems on the same held-out events. It is not built yet.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense h5-eval status
 ```
 
 ## H5 comparator: the expert checklist (`baselines/checklist.py`, `config/checklist/expert_checklist_v1.yaml`)

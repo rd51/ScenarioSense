@@ -471,6 +471,21 @@ def cmd_h4_eval(a) -> int:
     return 0
 
 
+def cmd_h5_eval(a) -> int:
+    """H5: ScenarioSense cards vs checklist, single LLM, LLM + raw retrieval. `status` lists what a real run waits
+    for; `run` goes through open_protocol("real"), which refuses until the team has signed off the pre-registration."""
+    from .eval import h5
+    from .eval.harness import open_protocol
+
+    if a.action == "status":
+        r = h5.readiness()
+        _print(r)
+        return 0 if r["ready"] else 1
+    open_protocol("real")
+    raise SystemExit("the H5 card-generation stage is not built yet (config/h5_eval.yaml before_any_real_run): it "
+                     "waits for the team's choice of ScenarioSense card (S3 or S4)")
+
+
 def cmd_checklist(a) -> int:
     """H5 expert checklist: validate the team's file, freeze it (lock + SHA-256), or show its state."""
     from .baselines import checklist as C
@@ -640,6 +655,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("h4-eval", help="H4 evaluation: status (what a real run waits for) | run (needs the approved prereg)")
     s.add_argument("action", choices=["status", "run"])
     s.set_defaults(fn=cmd_h4_eval)
+    s = sub.add_parser("h5-eval", help="H5 evaluation: status (what a real run waits for) | run (needs the approved prereg)")
+    s.add_argument("action", choices=["status", "run"])
+    s.set_defaults(fn=cmd_h5_eval)
     s = sub.add_parser("checklist", help="H5 expert checklist: validate [--strict] | freeze | status")
     s.add_argument("action", choices=["validate", "freeze", "status"])
     s.add_argument("--strict", action="store_true", help="also require it to be team-written and complete")

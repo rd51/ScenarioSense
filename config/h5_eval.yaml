@@ -1,0 +1,52 @@
+# H5 evaluation runner (src/scenariosense/eval/h5.py). Written 15 Dec 2026, BEFORE any H5 run on real data.
+# The metrics (failure-path recall, annotator-verified traceability share, C 1/2026 article-set recall), the
+# precondition (>= 30 held-out post-cutoff UAE gold events, else NOT TESTABLE), the test (one-sided paired bootstrap,
+# Holm across the three) and calibration (90% band coverage, 10 pp non-inferiority, NOT ASSESSABLE below 10 events)
+# are the prereg's (harness.decide_h5). This file says how the four systems' cards become per-event scores.
+version: "1.0"
+
+events: "UAE gold events (data/annotation/uae_gold.parquet) strictly after the LLM training cutoff and on or before the data cut"
+
+systems:
+  ScenarioSense:
+    card: "rag.card.ScenarioCardGenerator - the S3 evidence-gated card, severity band from DL-2"   # TEAM DECISION
+    note: "the thesis compares the PIPELINE; once Aishwarya's S4 Arbiter card is integrated, the team decides whether
+           H5 scores the S3 card or the S4 card (prereg H5 says 'ScenarioSense cards'). Record the choice before the run"
+  expert checklist: "baselines.checklist (frozen, hashed) - no numbers, no sourced claims"
+  single LLM: "baselines.single_llm (sensor model, no retrieval)"
+  LLM + raw retrieval: "baselines.raw_retrieval (same retrieval, no evidence gate)"
+
+blinded_annotation:   # PROPOSED - needed because the comparators write failure paths as free text
+  why: "gold failure paths are codes (config/annotation/failure_paths_v1.yaml); the single-LLM and raw-retrieval cards
+        write free text. Every system's failure-path statements are coded by an annotator who does not see which
+        system wrote them - including ScenarioSense's and the checklist's own codes, so every system is scored the
+        same way"
+  sheet: "one row per item, shuffled (seed 42), system hidden behind a row id; the key stays in a git-ignored file"
+  failure_path_rows: "fill fp_code with one FP code or NONE"
+  claim_rows: "fill supported with y / n: does the cited source text support the statement?"
+  no_source: "a claim citing no source ('none' or blank) is unsupported without annotation (no retrievable source)"
+  second_annotator: "not built: a second annotator on a sample, for agreement - the team decides whether H5 needs it"
+
+scoring:   # PROPOSED where marked
+  completeness: "set recall of the gold failure-path codes by the coded statements; events with an empty gold set are
+                 not scored (NaN), as eval.metrics.set_recall"
+  regulatory_fit: "set recall of the gold C 1/2026 articles at ARTICLE level (eval.metrics.article_ids: 8.9 -> 8)"
+  traceability: "share of a card's claims rated supported; a card with no claims is not scored (NaN, counted)"
+  checklist_traceability: "excluded: the checklist makes no sourced claims, so the share is undefined for it"   # PROPOSED
+  missing_card: "a system with no card for an event (an error) scores 0 recall on that event, counted"         # PROPOSED
+  calibration_events: "events with a published UAE amount (amount_usd, amount_kind penalty), as DL-2's severity"
+  missing_band: "a banded system with no valid band on such an event counts as NOT covering it"                 # PROPOSED
+  banded_systems: [ScenarioSense, single LLM, LLM + raw retrieval]    # the checklist produces no numbers
+
+outputs:
+  sheets_dir: data/annotation/h5          # sheets to annotators; the *_key.json files are git-ignored
+  report: reports/h5_result.json          # real runs only; synthetic results are never saved or logged
+
+before_any_real_run:
+  - "TEAM DECISION: which ScenarioSense card H5 scores (S3 card now, or the S4 Arbiter card after integration)"
+  - "TEAM: agree the PROPOSED blinded-annotation and scoring rules; the failure-path vocabulary out of draft"
+  - "UAE gold labels finalised, with >= 30 events after the LLM cutoff (prereg precondition)"
+  - "the checklist frozen (checklist freeze) and the DL-2 band wired into the ScenarioSense card"
+  - "NOT BUILT: the card-generation stage - all four systems on the same held-out events -> records + the blinded
+     sheet (eval.h5.normalise / export_sheet do the rest). Built once the ScenarioSense card choice is made"
+  - "the blinded sheet annotated in full (a real run refuses with any item unannotated)"
