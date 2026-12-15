@@ -1,0 +1,46 @@
+# H3 evaluation runner (src/scenariosense/eval/h3.py). Written 15 Dec 2026, BEFORE any H3 run on real data.
+# The metric, the decision rule (>= 80% of origins positive, pooled CI lower bound > 0, branching < 1 with CI upper
+# bound < 1) and the overdispersion prerequisite are the pre-registration's (harness.decide_h3); this file only says
+# how the origins, the models and the per-event terms are assembled.
+version: "1.0"
+
+data: "models.dl3.event_sequence + dl3.z_panel (config/dl3.yaml, its DECISION items included); ties = batch (primary)"
+
+origins:
+  scheme: "annual: fit on events before 1 Jan of year y, score held-out events in [1 Jan y, 1 Jan y+1)"
+  years: null                               # null = every year after the first in which DL-3 can be fitted
+  grouping: "group-by-institution does not apply: the models see event times per regulator, not institutions"
+  too_few_events: "an origin whose training data DL-3 refuses (< 50 training / 10 validation points) is reported and skipped"
+  new_regulator: "held-out events of a regulator with no training events are excluded from every model's terms (counted)"
+
+models:   # every model is fitted on the same events before the origin and scored on the same held-out events
+  DL-3: "models.dl3.TransformerHawkes (config/dl3.yaml: 3-seed ensemble, refit on the full window)"
+  homogeneous Poisson: "baselines.counts.HomogeneousPoisson, one per regulator, from its first event (dl3 coverage_start)"
+  non-homogeneous Poisson: "baselines.counts.LogLinearPoisson, one per regulator, log-linear in the same monthly z(t)"
+
+per_event_terms: >-
+  pooled split: each held-out event's term is log lambda_k(t_i) minus the window's TOTAL compensator (all
+  regulators) divided by the window's number of events, for every model alike - so the terms sum to the window's
+  log-likelihood and no regulator's compensator is left unassigned when it has no events in the window.
+
+best_poisson:   # prereg: "delta log-lik (THP - best Poisson)"
+  rule: "the Poisson model with the higher pooled held-out log-likelihood over all used origins"   # PROPOSED
+  reported: "both Poisson models' totals and per-origin values, whichever is chosen"
+
+branching:   # prereg: "branching ratio < 1 with 95% CI upper bound < 1"
+  source: "the DL-3 fit at the LAST used origin (the most training data); every origin's ratio is reported"   # PROPOSED
+  ci: "config/dl3.yaml branching.ci (PROPOSED there) - read with its ci_note: early stopping biases the ratio low"
+
+ties_sensitivity: "the whole evaluation again with ties = jitter (seed 42); reported, never decisive"
+
+secondary_comparator_not_built: "exponential-kernel parametric Hawkes (prereg H3 secondary, non-binding)"
+
+overdispersion: "a real run refuses unless the real overdispersion result exists (artifacts/eval/h3_overdispersion.json); it is recorded in the decision"
+
+outputs:
+  report: reports/h3_result.json            # real runs only; synthetic results are never saved or logged
+
+before_any_real_run:
+  - "TEAM: agree best_poisson.rule and branching.source (both PROPOSED)"
+  - "TEAM: the DECISION items in config/dl3.yaml (start date, coverage start, covariate list by amendment, branching CI)"
+  - "the overdispersion prerequisite run on real data (`overdispersion --real`, after sign-off)"

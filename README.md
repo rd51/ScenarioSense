@@ -97,6 +97,7 @@ data run. Individual steps:
 | `overdispersion [--real]` | H3 prerequisite: simulated demo, or the real run once the pre-registration is approved |
 | `h1-eval status \| run [--dl1 RUN_DIR]` | H1: DL-1 vs its four baselines. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `h2-eval status \| run` | H2: DL-2 vs unconditional GPD, GAM-GPD and gbex on rolling-origin folds. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
+| `h3-eval status \| run` | H3: DL-3 vs homogeneous and non-homogeneous Poisson at annual origins. `status` lists what a real run still waits for; `run` needs the approved pre-registration |
 | `checklist validate [--strict] \| freeze \| status` | H5 expert checklist: check the team's file, freeze it (lock + SHA-256), show its state |
 | `rag download \| build \| info \| search "…" [--as-of D --exclude EVENT --collection C --k N]` | S3 retrieval index and search (see below) |
 | `serve api \| cockpit [--port N --api URL]` | S6 API (FastAPI) or committee cockpit (Gradio) |
@@ -319,6 +320,33 @@ config. The UAE amounts' descriptive line (prereg H2 `uae`) is not built yet.
 
 ```powershell
 .\.venv\Scripts\python.exe -m scenariosense h2-eval status
+```
+
+## H3 evaluation: DL-3 against the Poisson baselines (`eval/h3.py`, `config/h3_eval.yaml`)
+
+The decision is the pre-registered one, `harness.decide_h3`:
+- **Metric:** the per-event held-out log-likelihood difference, DL-3 minus the best Poisson model.
+- **Test:** the mean difference must be positive in at least 80% of origins, with a pooled bootstrap 95% CI lower
+  bound above 0. The branching ratio must be below 1, with its CI upper bound below 1.
+- **Prerequisite:** the overdispersion result is recorded with the decision. A real run refuses without it.
+
+The runner assembles what the decision needs:
+- **Origins:** annual. Every model is fitted on the events before 1 January and scored on the same events of the
+  following year. Group-by-institution does not apply: the models see event times per regulator.
+- **Baselines:** one homogeneous and one log-linear (in the same monthly z(t)) Poisson process per regulator, each
+  from the regulator's first event, as DL-3 does.
+- **Per-event terms:** the same pooled split for every model. Each event carries log λ at its time minus an equal
+  share of the window's total compensator, so the terms sum to the window's log-likelihood.
+- **Skipped origins are reported:** an origin DL-3 cannot be fitted at (too few events) is listed with the reason.
+  Held-out events of a regulator with no training events are left out of every model and counted.
+- **Ties:** same-day batches are primary; within-day jitter is a sensitivity run, never decisive.
+
+Two choices are **PROPOSED** in the config for the team to agree: "best Poisson" is the Poisson model with the
+higher pooled held-out log-likelihood, and the branching ratio comes from the DL-3 fit at the last origin (every
+origin's ratio is reported). The exponential-kernel Hawkes comparator (prereg H3 secondary, non-binding) is not built.
+
+```powershell
+.\.venv\Scripts\python.exe -m scenariosense h3-eval status
 ```
 
 ## H5 comparator: the expert checklist (`baselines/checklist.py`, `config/checklist/expert_checklist_v1.yaml`)
